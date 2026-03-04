@@ -54,7 +54,7 @@ Deploy Sortarr using Docker Compose for the easiest setup.
 - **URL**: Open `http://<host>:9595` in your browser.
 - **Initialization**: The first visit automatically redirects to `/setup`, where you can configure your Sonarr/Radarr instances.
 
-![Setup Page](screenshots/setup-page.png)
+![Setup Page](https://raw.githubusercontent.com/Jaredharper1/Sortarr/main/docs/screenshots/setup-page.png)
 
 - **Configuration Persistence**: Ensure the `./data` directory is mounted as a persistent volume (e.g., `- ./data:/data`). Sortarr writes configuration to `/data/Sortarr.env` by default (controlled by `SORTARR_CONFIG_PATH`).
 
@@ -424,7 +424,7 @@ Only enable this setting if Sortarr is behind a trusted reverse proxy. Do not ex
 
 The Mismatch Center is a dedicated tool for identifying and resolving discrepancies between your media libraries (Sonarr/Radarr) and your playback providers (Plex, Tautulli, or Jellystat). It is accessible via the **Mismatch Center** button in the main toolbar (visible when at least two providers are configured).
 
-![Mismatch Center](screenshots/mismatch-center.png)
+![Mismatch Center](https://raw.githubusercontent.com/Jaredharper1/Sortarr/main/docs/screenshots/mismatch-center.png)
 
 #### Purpose and Functionality
 - **Cross-Provider Validation**: Compares metadata IDs (TVDB, TMDB, IMDB) and titles across all active providers to surface mismatches.
@@ -486,13 +486,13 @@ After the rebuild, the show page totals should align with History totals (and wi
 
 Sortarr provides a flexible interface for analyzing large media libraries through advanced filtering, virtualization, and focused views.
 
-![Main Shows View](screenshots/main-shows.png)
+![Main Shows View](https://raw.githubusercontent.com/Jaredharper1/Sortarr/main/docs/screenshots/main-shows.png)
 
 ### Filtering
 
 Sortarr supports multiple filtering modes to help you isolate specific subsets of your library.
 
-![Filtering and Quick Chips](screenshots/filter-chips.png)
+![Filtering and Quick Chips](https://raw.githubusercontent.com/Jaredharper1/Sortarr/main/docs/screenshots/filter-chips.png)
 
 #### Simple and Advanced Input
 - **Title/Path Filters**: Basic wildcard-supported inputs (`*` and `?`) for quick searching.
@@ -527,7 +527,7 @@ Use the **Columns** menu to toggle visibility for dozens of metadata fields.
 #### CSV Export
 Exports the current filtered view of the active tab (Shows or Movies) to a compressed CSV file.
 
-![Main Movies View](screenshots/main-movies.png)
+![Main Movies View](https://raw.githubusercontent.com/Jaredharper1/Sortarr/main/docs/screenshots/main-movies.png)
 
 - **Scope**: Includes all currently visible columns.
 - **Playback Data**: Playback-specific columns are included only if a playback provider (Tautulli, Jellystat, or Plex) is configured.
@@ -557,7 +557,7 @@ One-click filters for common languages and codecs are available in the **Quick C
 
 The Plex Insights Drawer provides a high-level overview of your Plex server's status and library health. It is opened via the **Plex Insights** button in the main toolbar (visible only when Plex is configured).
 
-![Plex Insights](screenshots/plex-insights.png)
+![Plex Insights](https://raw.githubusercontent.com/Jaredharper1/Sortarr/main/docs/screenshots/plex-insights.png)
 
 #### Hubs and Navigation
 - **Library Selection**: Use the chips at the top to filter insights by a specific Plex library (e.g., "Movies", "TV Shows") or view "All Libraries".
@@ -581,7 +581,7 @@ The **Live** button in the drawer header toggles real-time updates. When enabled
 
 Sortarr provides a detailed view of the lifecycle of your media files via the **History Drawer**. This is useful for tracking when an item was grabbed, imported, or if a download failed.
 
-![History Drawer](screenshots/history-drawer.png)
+![History Drawer](https://raw.githubusercontent.com/Jaredharper1/Sortarr/main/docs/screenshots/history-drawer.png)
 
 #### Accessing History
 - **Trigger**: Click the **H** icon (or clock icon) next to an episode title in the expanded Sonarr series view, or next to a movie title in the Radarr view.
