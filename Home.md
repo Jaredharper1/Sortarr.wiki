@@ -1,7 +1,36 @@
 Welcome to the Sortarr wiki!
 
 # Sortarr
-![Version](https://img.shields.io/badge/version-0.8.1-blue)
+![GitHub release](https://img.shields.io/github/v/release/Jaredharper1/Sortarr)
+
+## Features
+
+-   Sonarr series size stats (total includes specials; averages exclude specials)
+-   Expand Sonarr series rows to view season rollups and episode lists
+-   Radarr movie size stats (file size and GiB per hour)
+-   Bitrate metric with estimated fallback indicator
+-   Filter builder dropdowns with active filter bubbles (quick chips optional)
+-   Filter builder Category dropdown is alphabetized and searchable (desktop custom dropdown)
+-   Optional Arr metadata columns (status, monitored, quality profile, tags, custom formats, release group, many more)
+-   Sonarr/Radarr health badges to surface instance warnings
+-   Sonarr series metadata and wanted columns (series type, original language, genres, last aired, missing/cutoff counts)
+-   Sonarr chips for missing, cutoff unmet, recently grabbed, scene numbering, and airing
+-   Fixed-width Title column with CSS ellipsis to keep large tables stable
+-   Reset UI now clears in-memory and persisted filter/chip/view state in one action
+-   Header/layout and table-wrap sizing work is batched and memoized to reduce first-paint layout thrash
+-   Startup non-critical UI bindings and status polling are deferred/coalesced to reduce cold-load churn
+-   Fullscreen Data Table button to focus the table on small screens
+-   CSV export for Sonarr and Radarr (playback columns appear only when a playback provider is configured)
+-   Date added column for Sonarr and Radarr views
+-   Compressed CSV API responses for large payloads
+-   Multiple Sonarr/Radarr instances with optional friendly names
+-   Path mapping support for Docker volume paths (map container paths to host paths)
+-   Optional basic auth and configurable cache
+-   Optional playback stats from Tautulli, Jellystat, and/or Plex with a selectable preferred history source
+-   Playback match status orbs beside titles to flag potential mismatches (only with a playback provider configured)
+-   Shows/Movies top-level tabs with optional per-tab Plex library scoping (multi-select)
+-   Plex Insights drawer with hubs (section filter), match health summary, activities, and butler tasks (when Plex is configured)
+-   Audio/subtitle language columns with filters and quick chips
 
 ## Deployment (Docker)
 
@@ -215,7 +244,12 @@ Global settings that control the server behavior, performance, and security. The
 - **`WAITRESS_THREADS`**: Number of worker threads for the Waitress production server. Default is `4`.
 - **`SORTARR_USE_WAITRESS`**: Set to `0` to use the Flask development server (not recommended for production). Default is `1`.
 - **`SORTARR_LOG_LEVEL`**: Logging verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`). Default is `INFO`.
-- **`SORTARR_PROXY_HOPS`**: Number of reverse proxies to trust for `X-Forwarded-*` headers. Set this to `1` or `2` if you see CSRF errors behind a proxy. Default is `0`.
+- **`SORTARR_PROXY_HOPS`**: Base reverse-proxy trust setting. When enabled, this trusts that many `X-Forwarded-For` entries. Default is `0`.
+- **`SORTARR_PROXY_HOPS_FOR`**: Optional override for `X-Forwarded-For`. Defaults to `SORTARR_PROXY_HOPS`.
+- **`SORTARR_PROXY_HOPS_HOST`**: Optional override for `X-Forwarded-Host`. Defaults to `1` when `SORTARR_PROXY_HOPS > 0`, otherwise `0`.
+- **`SORTARR_PROXY_HOPS_PROTO`**: Optional override for `X-Forwarded-Proto`. Defaults to `1` when `SORTARR_PROXY_HOPS > 0`, otherwise `0`.
+- **`SORTARR_PROXY_HOPS_PORT`**: Optional override for `X-Forwarded-Port`. Defaults to `1` when `SORTARR_PROXY_HOPS > 0`, otherwise `0`.
+- **`SORTARR_PROXY_HOPS_PREFIX`**: Optional override for `X-Forwarded-Prefix`. Defaults to `1` when `SORTARR_PROXY_HOPS > 0`, otherwise `0`.
 
 #### Security
 - **`BASIC_AUTH_USER`**: Optional username to enable basic authentication.
@@ -252,6 +286,35 @@ Typical values:
 - `0` Disabled
 - `1` Single proxy (default)
 - `2` Double proxy (e.g., Cloudflare Tunnel → Traefik → Sortarr)
+
+When `SORTARR_PROXY_HOPS` is enabled, Sortarr now applies it differently per header:
+- `X-Forwarded-For` trusts `SORTARR_PROXY_HOPS`
+- `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-Port`, and `X-Forwarded-Prefix` trust a single forwarded value by default
+
+This matches common proxy chains where every hop appends to `X-Forwarded-For`, but only the outermost proxy sets `Host` / `Proto` and the inner proxy passes them through unchanged.
+
+If your proxies emit a different number of values per header, override them individually:
+- `SORTARR_PROXY_HOPS_FOR`
+- `SORTARR_PROXY_HOPS_HOST`
+- `SORTARR_PROXY_HOPS_PROTO`
+- `SORTARR_PROXY_HOPS_PORT`
+- `SORTARR_PROXY_HOPS_PREFIX`
+
+Example for `Cloudflare -> Caddy -> Sortarr`:
+- `SORTARR_PROXY_HOPS=2`
+
+That default setup maps to:
+- `x_for=2`
+- `x_host=1`
+- `x_proto=1`
+
+If you want to be explicit, you can set:
+```env
+SORTARR_PROXY_HOPS=2
+SORTARR_PROXY_HOPS_FOR=2
+SORTARR_PROXY_HOPS_HOST=1
+SORTARR_PROXY_HOPS_PROTO=1
+```
 
 Security note: If `SORTARR_PROXY_HOPS` is enabled, make sure Sortarr is only reachable through your reverse proxy. (Do not publish the Sortarr container port directly to the internet).
 
@@ -294,7 +357,7 @@ Security note: If `SORTARR_PROXY_HOPS` is enabled, make sure Sortarr is only rea
 - When `PUID`/`PGID` are set, the container runs as that user and will chown the config/cache paths on startup. Useful for Unraid users.
 - Treat `Sortarr.env` as a secret; it stores API keys and optional basic auth credentials
 
-- State-changing API requests require a CSRF token header (`X-CSRF-Token`) that matches the `sortarr_csrf` cookie; the UI handles this automatically. If you see "CSRF origin mismatch" errors, you likely need to adjust `SORTARR_PROXY_HOPS` from '0' to '1' or '2' depending on your reverse proxy setup.
+- State-changing API requests require a CSRF token header (`X-CSRF-Token`) that matches the `sortarr_csrf` cookie; the UI handles this automatically. If you see "CSRF origin mismatch" errors, you likely need to enable `SORTARR_PROXY_HOPS` and, for mixed proxy chains, possibly tune the per-header overrides (`SORTARR_PROXY_HOPS_FOR`, `HOST`, `PROTO`, `PORT`, `PREFIX`).
 
 
 ## Troubleshooting
@@ -309,6 +372,50 @@ You must tell Sortarr how many proxy layers to trust so it can correctly identif
 
 - **Set `SORTARR_PROXY_HOPS=1`** if you have a single proxy (most common).
 - **Set `SORTARR_PROXY_HOPS=2`** if you have a double proxy setup (e.g., Cloudflare Tunnel → Traefik → Sortarr).
+
+#### Important: Header counts can differ
+
+Not every `X-Forwarded-*` header necessarily grows at every hop.
+
+Common pattern:
+- `X-Forwarded-For` gets one new entry per proxy
+- `X-Forwarded-Host` and `X-Forwarded-Proto` are often set once by the outermost proxy and then forwarded unchanged by inner proxies
+
+Sortarr now handles that by default:
+- `SORTARR_PROXY_HOPS` controls `X-Forwarded-For`
+- `X-Forwarded-Host`, `Proto`, `Port`, and `Prefix` default to trusting only one forwarded value when proxy mode is enabled
+
+If your setup needs something else, override the trust count per header:
+- `SORTARR_PROXY_HOPS_FOR`
+- `SORTARR_PROXY_HOPS_HOST`
+- `SORTARR_PROXY_HOPS_PROTO`
+- `SORTARR_PROXY_HOPS_PORT`
+- `SORTARR_PROXY_HOPS_PREFIX`
+
+Example:
+
+If Caddy forwards:
+- `X-Forwarded-For: CLIENT_IP, CLOUDFLARE_IP`
+- `X-Forwarded-Host: sortarr.example.com`
+- `X-Forwarded-Proto: https`
+
+Then this is correct:
+```env
+SORTARR_PROXY_HOPS=2
+```
+
+Which effectively behaves like:
+- `x_for=2`
+- `x_host=1`
+- `x_proto=1`
+
+If needed, you can make that explicit:
+```env
+SORTARR_PROXY_HOPS=2
+SORTARR_PROXY_HOPS_FOR=2
+SORTARR_PROXY_HOPS_HOST=1
+SORTARR_PROXY_HOPS_PROTO=1
+```
 
 #### Security Note
 Only enable this setting if Sortarr is behind a trusted reverse proxy. Do not expose the Sortarr container port directly to the internet if `SORTARR_PROXY_HOPS` is enabled, as it allows clients to spoof their origin via headers.
@@ -591,32 +698,3 @@ Sortarr can display small poster previews streamed directly from Sonarr and Rada
 - Radarr: movie poster appears as a hover tooltip (table row heights do not change).
 
 Disable all image loading with `?images=0`.
-
-## Features
-
--   Sonarr series size stats (total includes specials; averages exclude specials)
--   Expand Sonarr series rows to view season rollups and episode lists
--   Radarr movie size stats (file size and GiB per hour)
--   Bitrate metric with estimated fallback indicator
--   Filter builder dropdowns with active filter bubbles (quick chips optional)
--   Filter builder Category dropdown is alphabetized and searchable (desktop custom dropdown)
--   Optional Arr metadata columns (status, monitored, quality profile, tags, custom formats, release group, many more)
--   Sonarr/Radarr health badges to surface instance warnings
--   Sonarr series metadata and wanted columns (series type, original language, genres, last aired, missing/cutoff counts)
--   Sonarr chips for missing, cutoff unmet, recently grabbed, scene numbering, and airing
--   Fixed-width Title column with CSS ellipsis to keep large tables stable
--   Reset UI now clears in-memory and persisted filter/chip/view state in one action
--   Header/layout and table-wrap sizing work is batched and memoized to reduce first-paint layout thrash
--   Startup non-critical UI bindings and status polling are deferred/coalesced to reduce cold-load churn
--   Fullscreen Data Table button to focus the table on small screens
--   CSV export for Sonarr and Radarr (playback columns appear only when a playback provider is configured)
--   Date added column for Sonarr and Radarr views
--   Compressed CSV API responses for large payloads
--   Multiple Sonarr/Radarr instances with optional friendly names
--   Path mapping support for Docker volume paths (map container paths to host paths)
--   Optional basic auth and configurable cache
--   Optional playback stats from Tautulli, Jellystat, and/or Plex with a selectable preferred history source
--   Playback match status orbs beside titles to flag potential mismatches (only with a playback provider configured)
--   Shows/Movies top-level tabs with optional per-tab Plex library scoping (multi-select)
--   Plex Insights drawer with hubs (section filter), match health summary, activities, and butler tasks (when Plex is configured)
--   Audio/subtitle language columns with filters and quick chips
