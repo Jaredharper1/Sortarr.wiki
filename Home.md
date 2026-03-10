@@ -1,7 +1,7 @@
 Welcome to the Sortarr wiki!
 
 # Sortarr
-![GitHub release](https://img.shields.io/github/v/release/Jaredharper1/Sortarr)
+![Version](https://img.shields.io/badge/version-0.8.3.1-blue)
 
 ## Features
 
@@ -79,6 +79,8 @@ An Unraid template is provided at `docs/unraid-template.xml` to simplify deploym
     -   **PUID/PGID**: Defaults to `99` and `100`. Adjust if your appdata requires specific permissions.
     -   **ENV_FILE_PATH**: Defaults to `/config/Sortarr.env`.
     -   **CACHE_SECONDS**: Default `300`.
+    -   **Network & CSRF**: Set proxy mode (`Direct`, `Single proxy`, `Two proxies`, `Custom`) to match your reverse-proxy chain.
+    -   **Session secret key**: Use Setup to generate/persist a permanent key for stable sessions and CSRF across restarts/replicas.
     -   **Tautulli Lookups**: Configure metadata lookup limits and timeouts directly in the template fields.
 6.  **Apply**: Start the container and open the WebUI.
 
@@ -173,6 +175,15 @@ On the first run after an update, Sortarr performs the following:
 - **Environment Cleanup**: If a version change is detected, legacy default values for variables like `TAUTULLI_TIMEOUT_SECONDS` or `TAUTULLI_METADATA_LOOKUP_LIMIT` are automatically removed from your `.env` file. This allows Sortarr to apply updated defaults optimized for the new version.
 - **Mandatory Overrides**: Certain settings, such as Tautulli lookup limits, are enforced to ensure accuracy (e.g., unlimited lookups by default).
 - **Identifier Generation**: If Plex is configured but missing a `PLEX_CLIENT_ID`, a unique identifier is automatically generated and saved.
+- **0.8.3 security gate**: Upgrades from `0.8.2.1` and earlier are routed through a one-time Setup completion flow so new secret/session defaults are persisted safely.
+
+#### 0.8.3 Setup Enforcement (Security)
+- Persistent session-secret references are the required steady-state model after setup completes.
+- First bootstrap may use a temporary ephemeral session secret before the first successful Setup save.
+- If the Session secret key field is blank, Setup auto-generates and persists a session-secret reference before save.
+- Configured startup aborts if the persistent session secret cannot be resolved and unsafe recovery is not enabled.
+- The one-time upgrade gate clears after successful Setup save.
+- Advanced recovery override: `SORTARR_ALLOW_UNSAFE_EPHEMERAL_RECOVERY=1` (recovery only; it is bounded and should be disabled after use).
 
 #### Cache Invalidation
 When an upgrade is detected, Sortarr triggers a **mandatory cache wipe**. This includes:
@@ -238,85 +249,381 @@ Plex can be used as a media source, a history source, or for provider insights.
 
 Global settings that control the server behavior, performance, and security. These can be set as environment variables or in your `.env` file.
 
-#### Server Configuration
-- **`PORT`**: The port Sortarr listens on. Default is `8787` (Docker maps `9595` externally to this port).
-- **`HOST`**: The interface to bind to. Default is `0.0.0.0`.
-- **`WAITRESS_THREADS`**: Number of worker threads for the Waitress production server. Default is `4`.
-- **`SORTARR_USE_WAITRESS`**: Set to `0` to use the Flask development server (not recommended for production). Default is `1`.
-- **`SORTARR_LOG_LEVEL`**: Logging verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`). Default is `INFO`.
-- **`SORTARR_PROXY_HOPS`**: Base reverse-proxy trust setting. When enabled, this trusts that many `X-Forwarded-For` entries. Default is `0`.
-- **`SORTARR_PROXY_HOPS_FOR`**: Optional override for `X-Forwarded-For`. Defaults to `SORTARR_PROXY_HOPS`.
-- **`SORTARR_PROXY_HOPS_HOST`**: Optional override for `X-Forwarded-Host`. Defaults to `1` when `SORTARR_PROXY_HOPS > 0`, otherwise `0`.
-- **`SORTARR_PROXY_HOPS_PROTO`**: Optional override for `X-Forwarded-Proto`. Defaults to `1` when `SORTARR_PROXY_HOPS > 0`, otherwise `0`.
-- **`SORTARR_PROXY_HOPS_PORT`**: Optional override for `X-Forwarded-Port`. Defaults to `1` when `SORTARR_PROXY_HOPS > 0`, otherwise `0`.
-- **`SORTARR_PROXY_HOPS_PREFIX`**: Optional override for `X-Forwarded-Prefix`. Defaults to `1` when `SORTARR_PROXY_HOPS > 0`, otherwise `0`.
+#### Startup Reference (Canonical)
 
-#### Security
-- **`BASIC_AUTH_USER`**: Optional username to enable basic authentication.
-- **`BASIC_AUTH_PASS`**: Optional password for basic authentication.
+This is the canonical startup reference for Sortarr runtime configuration.
+Use `Sortarr.minimal.env.example` first, then add advanced/compatibility variables only when required.
 
-#### Performance and Caching
-- **`CACHE_SECONDS`**: Global TTL for library data in seconds. Default is `300`.
-- **`SONARR_EPISODEFILE_WORKERS`**: Number of threads for fetching Sonarr episode file metadata. Default is `8`.
-- **`RADARR_WANTED_WORKERS`**: Number of threads for fetching Radarr "wanted" (missing) movies. Default is `2` (capped at 4).
-- **`ARR_TIMEOUT_SECONDS`**: Timeout for requests to Sonarr/Radarr. Default is `90`.
-- **`SORTARR_DEFER_WANTED`**: If `True`, defers fetching "wanted" data until after the main library load to speed up initial paint. Default is `True`.
+##### Supported surface (minimal)
 
-#### Retries and Circuit Breaker
-- **`ARR_BACKOFF_BASE_SECONDS`**: Initial delay for exponential backoff on failed Arr requests. Default is `0.5`.
-- **`ARR_BACKOFF_MAX_RETRIES`**: Maximum number of retries per request. Default is `2`.
-- **`ARR_CIRCUIT_FAIL_THRESHOLD`**: Number of failures before the circuit opens (pausing requests to that instance). Default is `3`.
-- **`ARR_CIRCUIT_OPEN_SECONDS`**: Duration the circuit remains open after tripping. Default is `30`.
+- `SORTARR_SECRET_KEY_FILE` or `SORTARR_SECRET_KEY_CRED_TARGET`
+- One media path:
+- Arr: `SONARR_URL` + `SONARR_API_KEY*` and/or `RADARR_URL` + `RADARR_API_KEY*`
+- Plex: `PLEX_URL` + `PLEX_TOKEN*`
+- `SORTARR_PROXY_MODE` (`direct|single|double|custom`)
+- Required auth: `BASIC_AUTH_USER` + (`BASIC_AUTH_PASS_FILE` or `BASIC_AUTH_PASS_CRED_TARGET`)
+- Optional CSRF escape hatch: `SORTARR_CSRF_TRUSTED_ORIGINS` (exact origins only)
 
-#### Custom Paths
-- **`SORTARR_CONFIG_PATH`**: Explicit file path to your `.env` configuration file.
-- **`SONARR_CACHE_PATH`** / **`RADARR_CACHE_PATH`**: Paths to the persistent JSON cache files for each Arr type.
-- **`PLEX_CACHE_PATH`** / **`TAUTULLI_METADATA_CACHE`**: Paths to playback provider caches.
+Everything outside this set is advanced, legacy compatibility, or internal/enforced.
+
+##### Startup commands and args
+
+| Variable/arg name | Allowed values | Default | Scope (Docker/EXE/local) | Effect | Security notes |
+|---|---|---|---|---|---|
+| `startup command` | `python app.py` (local), container entrypoint (Docker), `Sortarr.exe` (Windows EXE) | n/a | Docker, EXE, local | Starts web app process | none |
+| `CLI args` | none (Sortarr runtime is env-driven) | n/a | Docker, EXE, local | Runtime behavior is configured via env vars / `.env` | none |
+
+##### Startup variable classification (exhaustive)
+
+Classification labels: `core`, `advanced`, `legacy`, `internal/enforced`.
+
+###### `core`
+
+| Variable/arg name |
+|---|
+| `BASIC_AUTH_PASS` |
+| `BASIC_AUTH_USER` |
+| `ENV_FILE_PATH` |
+| `HISTORY_SOURCE_PREFERENCE` |
+| `HOST` |
+| `MEDIA_SOURCE_PREFERENCE` |
+| `PLEX_TOKEN` |
+| `PLEX_URL` |
+| `PORT` |
+| `RADARR_API_KEY` |
+| `RADARR_API_KEY_2` |
+| `RADARR_API_KEY_2_CRED_TARGET` |
+| `RADARR_API_KEY_2_FILE` |
+| `RADARR_API_KEY_3` |
+| `RADARR_API_KEY_3_CRED_TARGET` |
+| `RADARR_API_KEY_3_FILE` |
+| `RADARR_API_KEY_CRED_TARGET` |
+| `RADARR_API_KEY_FILE` |
+| `RADARR_URL` |
+| `RADARR_URL_2` |
+| `RADARR_URL_3` |
+| `RADARR_URL_API` |
+| `RADARR_URL_API_2` |
+| `RADARR_URL_API_3` |
+| `RADARR_URL_EXTERNAL` |
+| `RADARR_URL_EXTERNAL_2` |
+| `RADARR_URL_EXTERNAL_3` |
+| `SONARR_API_KEY` |
+| `SONARR_API_KEY_2` |
+| `SONARR_API_KEY_2_CRED_TARGET` |
+| `SONARR_API_KEY_2_FILE` |
+| `SONARR_API_KEY_3` |
+| `SONARR_API_KEY_3_CRED_TARGET` |
+| `SONARR_API_KEY_3_FILE` |
+| `SONARR_API_KEY_CRED_TARGET` |
+| `SONARR_API_KEY_FILE` |
+| `SONARR_URL` |
+| `SONARR_URL_2` |
+| `SONARR_URL_3` |
+| `SONARR_URL_API` |
+| `SONARR_URL_API_2` |
+| `SONARR_URL_API_3` |
+| `SONARR_URL_EXTERNAL` |
+| `SONARR_URL_EXTERNAL_2` |
+| `SONARR_URL_EXTERNAL_3` |
+| `SORTARR_CONFIG_PATH` |
+| `SORTARR_CSRF_TOKEN_TTL_SECONDS` |
+| `SORTARR_CSRF_TRUSTED_ORIGINS` |
+| `SORTARR_LOG_LEVEL` |
+| `SORTARR_PROXY_HOPS` |
+| `SORTARR_PROXY_MODE` |
+| `SORTARR_SECRET_KEY` |
+| `SORTARR_SECRET_KEY_CRED_TARGET` |
+| `SORTARR_SECRET_KEY_FILE` |
+| `SORTARR_SESSION_COOKIE_SAMESITE` |
+| `SORTARR_SESSION_COOKIE_SECURE` |
+| `SORTARR_USE_WAITRESS` |
+| `WAITRESS_THREADS` |
+
+###### `advanced`
+
+| Variable/arg name |
+|---|
+| `ARR_BACKOFF_BASE_SECONDS` |
+| `ARR_BACKOFF_MAX_RETRIES` |
+| `ARR_CIRCUIT_FAIL_THRESHOLD` |
+| `ARR_CIRCUIT_OPEN_SECONDS` |
+| `ARR_FILENAME_CACHE_MAX_ENTRIES` |
+| `ARR_FILENAME_CACHE_TTL_SECONDS` |
+| `ARR_HISTORY_CACHE_TTL_SECONDS` |
+| `BASIC_AUTH_PASS_CRED_TARGET` |
+| `BASIC_AUTH_PASS_FILE` |
+| `CACHE_SECONDS` |
+| `JELLYSTAT_API_KEY` |
+| `JELLYSTAT_API_KEY_CRED_TARGET` |
+| `JELLYSTAT_API_KEY_FILE` |
+| `JELLYSTAT_CACHE_PATH` |
+| `JELLYSTAT_HISTORY_PAGE_SIZE` |
+| `JELLYSTAT_LIBRARY_IDS_RADARR` |
+| `JELLYSTAT_LIBRARY_IDS_SONARR` |
+| `JELLYSTAT_REFRESH_STALE_SECONDS` |
+| `JELLYSTAT_STATS_PAGE_SIZE` |
+| `JELLYSTAT_TIMEOUT_SECONDS` |
+| `JELLYSTAT_URL` |
+| `PLEX_CACHE_PATH` |
+| `PLEX_CLIENT_ID` |
+| `PLEX_HISTORY_LAST_VIEWED_AT` |
+| `PLEX_HISTORY_PAGE_SIZE` |
+| `PLEX_REFRESH_STALE_SECONDS` |
+| `PLEX_SECTION_FILTERS` |
+| `PLEX_TOKEN_CRED_TARGET` |
+| `PLEX_TOKEN_FILE` |
+| `RADARR_CACHE_PATH` |
+| `RADARR_INSTANCE_WORKERS` |
+| `RADARR_NAME` |
+| `RADARR_NAME_2` |
+| `RADARR_NAME_3` |
+| `RADARR_PATH_MAP` |
+| `RADARR_PATH_MAP_2` |
+| `RADARR_PATH_MAP_3` |
+| `RADARR_TIMEOUT_SECONDS` |
+| `RADARR_WANTED_WORKERS` |
+| `SONARR_CACHE_PATH` |
+| `SONARR_EPISODEFILE_CACHE_SECONDS` |
+| `SONARR_EPISODEFILE_DELAY_SECONDS` |
+| `SONARR_EPISODEFILE_MODE` |
+| `SONARR_EPISODEFILE_WORKERS` |
+| `SONARR_NAME` |
+| `SONARR_NAME_2` |
+| `SONARR_NAME_3` |
+| `SONARR_PATH_MAP` |
+| `SONARR_PATH_MAP_2` |
+| `SONARR_PATH_MAP_3` |
+| `SONARR_TIMEOUT_SECONDS` |
+| `SORTARR_ALLOW_PLAINTEXT_SECRETS` |
+| `SORTARR_ALLOW_UNSAFE_EPHEMERAL_RECOVERY` |
+| `SORTARR_DEFER_WANTED` |
+| `SORTARR_PROXY_HOPS_FOR` |
+| `SORTARR_PROXY_HOPS_HOST` |
+| `SORTARR_PROXY_HOPS_PORT` |
+| `SORTARR_PROXY_HOPS_PREFIX` |
+| `SORTARR_PROXY_HOPS_PROTO` |
+| `SORTARR_RADARR_LITE_FIRST` |
+| `SORTARR_STRICT_INSTANCE_ERRORS` |
+| `SORTARR_WINDOWS_CREDSTORE` |
+| `TAUTULLI_API_KEY` |
+| `TAUTULLI_API_KEY_CRED_TARGET` |
+| `TAUTULLI_API_KEY_FILE` |
+| `TAUTULLI_FETCH_SECONDS` |
+| `TAUTULLI_METADATA_CACHE` |
+| `TAUTULLI_METADATA_SAVE_EVERY` |
+| `TAUTULLI_METADATA_WORKERS` |
+| `TAUTULLI_REFRESH_STALE_SECONDS` |
+| `TAUTULLI_TIMEOUT_SECONDS` |
+| `TAUTULLI_URL` |
+
+###### `legacy`
+
+| Variable/arg name |
+|---|
+| `SECRET_KEY` |
+| `SECRET_KEY_FILE` |
+
+###### `internal/enforced`
+
+| Variable/arg name |
+|---|
+| `TAUTULLI_METADATA_LOOKUP_LIMIT` |
+| `TAUTULLI_METADATA_LOOKUP_SECONDS` |
+
+##### Core server/runtime
+
+| Variable/arg name | Allowed values | Default | Scope (Docker/EXE/local) | Effect | Security notes |
+|---|---|---|---|---|---|
+| `PORT` | integer `1..65535` | `8787` | Docker, EXE, local | Bind port for HTTP server | Do not expose directly to internet unless intended |
+| `HOST` | host/interface string | `0.0.0.0` | Docker, EXE, local | Bind interface | Use restricted bind in hardened environments |
+| `SORTARR_USE_WAITRESS` | `0/1`, `true/false`, `yes/no`, `on/off` | `1` | Docker, EXE, local | `1` uses Waitress; `0` uses Flask dev server | Flask dev server is not production-safe |
+| `WAITRESS_THREADS` | integer `>=1` | `4` | Docker, EXE, local | Waitress worker thread count | none |
+| `SORTARR_LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` | `INFO` | Docker, EXE, local | Logging verbosity | Avoid DEBUG in shared logs (more metadata exposure risk) |
+| `ENV_FILE_PATH` | filesystem path | app default path | Docker, EXE, local | Path to env file (load/save) | Treat as sensitive config |
+| `SORTARR_CONFIG_PATH` | filesystem path | unset | Docker, EXE, local | Overrides active env file path | Treat as sensitive config |
+| `SORTARR_WINDOWS_CREDSTORE` | `0/1`, bool-like | platform dependent | EXE/local Windows | Enables Windows Credential Manager resolution path | Prefer enabled for secret hygiene |
+
+##### Proxy / CSRF / session security
+
+| Variable/arg name | Allowed values | Default | Scope (Docker/EXE/local) | Effect | Security notes |
+|---|---|---|---|---|---|
+| `SORTARR_PROXY_MODE` | `direct`, `single`, `double`, `custom` | auto-derived from hops (`0->direct`, `1->single`, `2->double`) | Docker, EXE, local | Primary proxy trust mode selection | Prefer this as the primary proxy setting |
+| `SORTARR_PROXY_HOPS` | integer `>=0` | `0` | Docker, EXE, local | Base trust count for `X-Forwarded-For` | Enable only when app is actually behind trusted proxy |
+| `SORTARR_PROXY_HOPS_FOR` | integer `>=0` | `SORTARR_PROXY_HOPS` | Docker, EXE, local | Explicit trust for `X-Forwarded-For` | Same as above |
+| `SORTARR_PROXY_HOPS_HOST` | integer `>=0` | `1` when proxied else `0` | Docker, EXE, local | Trust count for `X-Forwarded-Host` | Misconfiguration can cause origin mismatch |
+| `SORTARR_PROXY_HOPS_PROTO` | integer `>=0` | `1` when proxied else `0` | Docker, EXE, local | Trust count for `X-Forwarded-Proto` | Misconfiguration can cause scheme drift |
+| `SORTARR_PROXY_HOPS_PORT` | integer `>=0` | `1` when proxied else `0` | Docker, EXE, local | Trust count for `X-Forwarded-Port` | none |
+| `SORTARR_PROXY_HOPS_PREFIX` | integer `>=0` | `1` when proxied else `0` | Docker, EXE, local | Trust count for `X-Forwarded-Prefix` | none |
+| `SORTARR_CSRF_TOKEN_TTL_SECONDS` | integer `>=60` | `7200` | Docker, EXE, local | Session-bound CSRF token TTL | Short TTL can cause frequent token expiry |
+| `SORTARR_CSRF_TRUSTED_ORIGINS` | comma-separated exact origins (`scheme://host[:port]`) | empty | Docker, EXE, local | Optional token-gated origin/referer fallback allow-list | Exact match only; keep minimal |
+| `SORTARR_SESSION_COOKIE_SAMESITE` | `Lax`, `Strict`, `None` | `Lax` | Docker, EXE, local | Session cookie SameSite policy | `None` typically requires secure cookie |
+| `SORTARR_SESSION_COOKIE_SECURE` | `0/1`, bool-like | `0` | Docker, EXE, local | Marks session cookie as Secure | Prefer `1` behind HTTPS |
+
+##### Auth and secret-key posture
+
+| Variable/arg name | Allowed values | Default | Scope (Docker/EXE/local) | Effect | Security notes |
+|---|---|---|---|---|---|
+| `BASIC_AUTH_USER` | string | empty | Docker, EXE, local | Enables basic auth when set with password | Use with TLS only |
+| `BASIC_AUTH_PASS` | string/secret ref | empty | Docker, EXE, local | Basic auth password | Prefer `_FILE` / `_CRED_TARGET` / `wincred:` |
+| `SORTARR_SECRET_KEY` | string/secret ref compatibility input | empty | Docker, EXE, local | Session-secret migration or compatibility input | Plaintext is migration-only; prefer `_FILE` / `_CRED_TARGET` / `wincred:` |
+| `SORTARR_SECRET_KEY_FILE` | filesystem path | empty | Docker, EXE, local | Preferred file-based source for session key | Recommended for Docker/Unraid |
+| `SORTARR_SECRET_KEY_CRED_TARGET` | Windows cred target | empty | EXE/local Windows | Explicit Windows credential target for session key | Preferred on Windows |
+| `SECRET_KEY` | string/secret ref compatibility input (legacy alias) | empty | Docker, EXE, local | Backward-compatible session-secret input | Legacy only; plaintext is migration-only |
+| `SECRET_KEY_FILE` | filesystem path (legacy alias) | empty | Docker, EXE, local | Backward-compatible alias for key file | Legacy only; prefer `SORTARR_SECRET_KEY_FILE` |
+| `SORTARR_ALLOW_UNSAFE_EPHEMERAL_RECOVERY` | `0/1`, bool-like | `0` | Docker, EXE, local | Temporary lockout-recovery override | Recovery-only; disable after use |
+| `SORTARR_ALLOW_PLAINTEXT_SECRETS` | `0/1`, bool-like | `0` | Docker, EXE, local | Legacy migration compatibility flag | Persisted back to `0`; not a supported steady-state runtime mode |
+| Secret precedence | fixed order | n/a | Docker, EXE, local | `*_FILE -> *_CRED_TARGET / wincred:` with legacy `SECRET_KEY*` aliases for compatibility | Keep only one active source when possible |
+
+##### Media/history provider selection
+
+| Variable/arg name | Allowed values | Default | Scope (Docker/EXE/local) | Effect | Security notes |
+|---|---|---|---|---|---|
+| `MEDIA_SOURCE_PREFERENCE` | `arr`, `plex`, `auto` | `arr` | Docker, EXE, local | Selects effective media source | none |
+| `HISTORY_SOURCE_PREFERENCE` | `tautulli`, `jellystat`, `plex`, `auto` | `auto` | Docker, EXE, local | Selects effective playback/history source | none |
+| `SORTARR_RADARR_LITE_FIRST` | `0/1`, bool-like | `1` | Docker, EXE, local | Prefers Radarr-lite first pass behavior | none |
+| `SORTARR_STRICT_INSTANCE_ERRORS` | `0/1`, bool-like | `0` | Docker, EXE, local | Raises on per-instance fetch failure instead of warning/partial results | none |
+| `SORTARR_DEFER_WANTED` | `0/1`, bool-like | `1` | Docker, EXE, local | Defers wanted/missing overlay on cold loads | none |
+
+##### Sonarr/Radarr instance families (all startup-loadable)
+
+| Variable/arg name | Allowed values | Default | Scope (Docker/EXE/local) | Effect | Security notes |
+|---|---|---|---|---|---|
+| `SONARR_URL`, `SONARR_URL_2`, `SONARR_URL_3` | URL | empty | Docker, EXE, local | Sonarr instance base URLs | none |
+| `SONARR_URL_API`, `_2`, `_3` | URL | empty | Docker, EXE, local | Internal/API Sonarr URLs (split-network mode) | none |
+| `SONARR_URL_EXTERNAL`, `_2`, `_3` | URL | empty | Docker, EXE, local | External/UI Sonarr URLs for links | none |
+| `SONARR_NAME`, `_2`, `_3` | string | empty | Docker, EXE, local | Instance display labels | none |
+| `SONARR_PATH_MAP`, `_2`, `_3` | path map string (`src:dst`, separators `|`, `,`, `;`) | empty | Docker, EXE, local | Container->host path mapping for UI path display | none |
+| `SONARR_API_KEY`, `_2`, `_3` | secret / `wincred:<target>` | empty | Docker, EXE, local | Sonarr API auth | Sensitive; prefer companion `_FILE` / `_CRED_TARGET` |
+| `RADARR_URL`, `RADARR_URL_2`, `RADARR_URL_3` | URL | empty | Docker, EXE, local | Radarr instance base URLs | none |
+| `RADARR_URL_API`, `_2`, `_3` | URL | empty | Docker, EXE, local | Internal/API Radarr URLs (split-network mode) | none |
+| `RADARR_URL_EXTERNAL`, `_2`, `_3` | URL | empty | Docker, EXE, local | External/UI Radarr URLs for links | none |
+| `RADARR_NAME`, `_2`, `_3` | string | empty | Docker, EXE, local | Instance display labels | none |
+| `RADARR_PATH_MAP`, `_2`, `_3` | path map string (`src:dst`, separators `|`, `,`, `;`) | empty | Docker, EXE, local | Container->host path mapping for UI path display | none |
+| `RADARR_API_KEY`, `_2`, `_3` | secret / `wincred:<target>` | empty | Docker, EXE, local | Radarr API auth | Sensitive; prefer companion `_FILE` / `_CRED_TARGET` |
+
+##### Playback-provider connection and cache vars
+
+| Variable/arg name | Allowed values | Default | Scope (Docker/EXE/local) | Effect | Security notes |
+|---|---|---|---|---|---|
+| `TAUTULLI_URL` | URL | empty | Docker, EXE, local | Tautulli endpoint | none |
+| `TAUTULLI_API_KEY` | secret / `wincred:<target>` | empty | Docker, EXE, local | Tautulli API auth | Sensitive; prefer `_FILE` / `_CRED_TARGET` |
+| `JELLYSTAT_URL` | URL | empty | Docker, EXE, local | Jellystat endpoint | none |
+| `JELLYSTAT_API_KEY` | secret / `wincred:<target>` | empty | Docker, EXE, local | Jellystat API auth | Sensitive; prefer `_FILE` / `_CRED_TARGET` |
+| `JELLYSTAT_LIBRARY_IDS_SONARR` | comma-separated IDs | empty | Docker, EXE, local | Sonarr-side Jellystat library filter | none |
+| `JELLYSTAT_LIBRARY_IDS_RADARR` | comma-separated IDs | empty | Docker, EXE, local | Radarr-side Jellystat library filter | none |
+| `PLEX_URL` | URL | empty | Docker, EXE, local | Plex endpoint | none |
+| `PLEX_TOKEN` | secret / `wincred:<target>` | empty | Docker, EXE, local | Plex auth token | Sensitive; prefer `_FILE` / `_CRED_TARGET` |
+| `PLEX_CLIENT_ID` | string | empty (auto-generated in some setup flows) | Docker, EXE, local | Plex client identifier for requests | Avoid sharing publicly |
+| `PLEX_SECTION_FILTERS` | comma-separated section IDs | empty | Docker, EXE, local | Limits Plex libraries scanned | none |
+| `TAUTULLI_METADATA_CACHE` | filesystem path | app default | Docker, EXE, local | Path for Tautulli metadata cache file | Contains media/playback-derived data |
+| `JELLYSTAT_CACHE_PATH` | filesystem path | app default | Docker, EXE, local | Path for Jellystat cache file | Contains media/playback-derived data |
+| `PLEX_CACHE_PATH` | filesystem path | app default | Docker, EXE, local | Path for Plex cache file | Contains media/playback-derived data |
+| `SONARR_CACHE_PATH` | filesystem path | app default | Docker, EXE, local | Path for Sonarr cache file | Contains media-derived data |
+| `RADARR_CACHE_PATH` | filesystem path | app default | Docker, EXE, local | Path for Radarr cache file | Contains media-derived data |
+
+##### Performance, paging, retries, and refresh behavior
+
+| Variable/arg name | Allowed values | Default | Scope (Docker/EXE/local) | Effect | Security notes |
+|---|---|---|---|---|---|
+| `CACHE_SECONDS` | integer `>=0` | `300` | Docker, EXE, local | Main ARR cache TTL | none |
+| `TAUTULLI_TIMEOUT_SECONDS` | integer `>=0` | `60` | Docker, EXE, local | Tautulli request timeout | none |
+| `TAUTULLI_FETCH_SECONDS` | integer `>=0` | `0` | Docker, EXE, local | Tautulli fetch idle delay behavior | none |
+| `TAUTULLI_METADATA_WORKERS` | integer `>=1` | `4` | Docker, EXE, local | Tautulli metadata worker threads | none |
+| `TAUTULLI_METADATA_SAVE_EVERY` | integer `>=1` | `250` | Docker, EXE, local | Save cadence for Tautulli metadata cache updates | none |
+| `TAUTULLI_REFRESH_STALE_SECONDS` | integer `>=0` | `3600` | Docker, EXE, local | Stale lock window for Tautulli refresh marker | none |
+| `JELLYSTAT_TIMEOUT_SECONDS` | integer `>=0` | `60` | Docker, EXE, local | Jellystat request timeout | none |
+| `JELLYSTAT_STATS_PAGE_SIZE` | integer `>=1` | `500` | Docker, EXE, local | Jellystat stats page size | none |
+| `JELLYSTAT_HISTORY_PAGE_SIZE` | integer `>=1` | `250` | Docker, EXE, local | Jellystat history page size | none |
+| `JELLYSTAT_REFRESH_STALE_SECONDS` | integer `>=0` | `3600` | Docker, EXE, local | Stale lock window for Jellystat refresh marker | none |
+| `PLEX_HISTORY_PAGE_SIZE` | integer `>=1` | `200` | Docker, EXE, local | Plex history page size | none |
+| `PLEX_HISTORY_LAST_VIEWED_AT` | integer epoch seconds `>=0` | `0` | Docker, EXE, local | Plex history lower-bound cursor | none |
+| `PLEX_REFRESH_STALE_SECONDS` | integer `>=0` | `3600` | Docker, EXE, local | Stale lock window for Plex refresh marker | none |
+| `SONARR_TIMEOUT_SECONDS` | integer `>=0` | `90` | Docker, EXE, local | Sonarr API timeout | none |
+| `SONARR_EPISODEFILE_WORKERS` | integer `>=1` | `8` | Docker, EXE, local | Sonarr episode-file worker threads | none |
+| `SONARR_EPISODEFILE_DELAY_SECONDS` | float `>=0` | `0.0` | Docker, EXE, local | Inter-request delay for Sonarr episode-file fetches | none |
+| `SONARR_EPISODEFILE_CACHE_SECONDS` | integer `>=0` | `600` | Docker, EXE, local | TTL for Sonarr episode-file side cache | none |
+| `SONARR_EPISODEFILE_MODE` | `series`, `bulk/all`, `fast/stats/skip/off/none` | `series` | Docker, EXE, local | Controls episode-file enrichment strategy | `fast` may reduce detail fidelity |
+| `RADARR_TIMEOUT_SECONDS` | integer `>=0` | `90` | Docker, EXE, local | Radarr API timeout | none |
+| `RADARR_WANTED_WORKERS` | integer `1..4` | `2` | Docker, EXE, local | Workers for Radarr wanted/missing fetch path | none |
+| `RADARR_INSTANCE_WORKERS` | integer `>=1` | `1` | Docker, EXE, local | Parallel Radarr instance workers | none |
+| `ARR_BACKOFF_BASE_SECONDS` | float `>=0` | `0.5` | Docker, EXE, local | Initial request retry backoff | none |
+| `ARR_BACKOFF_MAX_RETRIES` | integer `>=0` | `2` | Docker, EXE, local | Max retries for Arr requests | none |
+| `ARR_CIRCUIT_FAIL_THRESHOLD` | integer `>=1` | `3` | Docker, EXE, local | Failures before opening Arr circuit breaker | none |
+| `ARR_CIRCUIT_OPEN_SECONDS` | integer `>=0` | `30` | Docker, EXE, local | Circuit-open hold time before retry attempts | none |
+| `ARR_HISTORY_CACHE_TTL_SECONDS` | integer `>=30` | `180` | Docker, EXE, local | In-memory history cache TTL | none |
+| `ARR_FILENAME_CACHE_TTL_SECONDS` | integer `>=0` | `1800` | Docker, EXE, local | Filename cache TTL | none |
+| `ARR_FILENAME_CACHE_MAX_ENTRIES` | integer `>=1` | `5000` | Docker, EXE, local | Filename cache max entries | none |
+
+##### Secret variable companion patterns (applies to startup)
+
+For each sensitive value variable below, Sortarr supports companion source selectors:
+
+- `{VAR}_FILE`: file-based secret source
+- `{VAR}_CRED_TARGET`: Windows Credential Manager target
+- `VAR=wincred:<target>` inline credential reference (Windows, compatibility mode; deprecated in docs/UI)
+
+Sensitive variable families:
+
+- `SONARR_API_KEY`, `SONARR_API_KEY_2`, `SONARR_API_KEY_3`
+- `RADARR_API_KEY`, `RADARR_API_KEY_2`, `RADARR_API_KEY_3`
+- `TAUTULLI_API_KEY`
+- `JELLYSTAT_API_KEY`
+- `PLEX_TOKEN`
+- `BASIC_AUTH_PASS`
+- `SORTARR_SECRET_KEY` (plus legacy aliases `SECRET_KEY`, `SECRET_KEY_FILE`)
+
+Rule of thumb: configure exactly one secret source per variable (`VAR`, `VAR_FILE`, or `VAR_CRED_TARGET`).
 
 
 **NOTE**
 
 **Reverse proxy / HTTPS (Traefik, Nginx, Cloudflare, etc.)**
 
-Sortarr can be run behind a reverse proxy. In that case it may need to trust `X-Forwarded-*` headers so Flask correctly detects the external scheme/host (for example `https://sortarr.mydomain.com`). If this is not set correctly, you may see errors like **"CSRF origin mismatch"** during setup when accessing Sortarr via HTTPS through a proxy.
+Sortarr can run behind a reverse proxy. In that case it may need to trust `X-Forwarded-*` headers so Flask correctly detects the external scheme/host (for example `https://sortarr.mydomain.com`). If this is not set correctly, you may see errors like **"CSRF origin mismatch"** during setup when accessing Sortarr via HTTPS through a proxy.
 
-- `SORTARR_PROXY_HOPS` (optional)
+- `SORTARR_PROXY_MODE` (recommended)
+- Setup path: **Settings > Advanced settings > Network & CSRF > Proxy mode**
 
-Typical values:
-- `0` Disabled
-- `1` Single proxy (default)
-- `2` Double proxy (e.g., Cloudflare Tunnel → Traefik → Sortarr)
+Typical proxy modes:
+- `direct` No trusted proxy headers
+- `single` One reverse proxy hop
+- `double` Two reverse proxy hops (for example `Cloudflare Tunnel -> Traefik -> Sortarr`)
+- `custom` Use explicit per-header hop counts
 
-When `SORTARR_PROXY_HOPS` is enabled, Sortarr now applies it differently per header:
-- `X-Forwarded-For` trusts `SORTARR_PROXY_HOPS`
-- `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-Port`, and `X-Forwarded-Prefix` trust a single forwarded value by default
+When proxy trust is enabled, Sortarr applies trust differently per header:
+- `X-Forwarded-For` uses the configured hop count for client IP trust
+- `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-Port`, and `X-Forwarded-Prefix` default to one trusted forwarded value unless overridden
 
 This matches common proxy chains where every hop appends to `X-Forwarded-For`, but only the outermost proxy sets `Host` / `Proto` and the inner proxy passes them through unchanged.
 
-If your proxies emit a different number of values per header, override them individually:
+If your proxies emit a different number of values per header, use `SORTARR_PROXY_MODE=custom` and override them individually:
+- `SORTARR_PROXY_HOPS`
 - `SORTARR_PROXY_HOPS_FOR`
 - `SORTARR_PROXY_HOPS_HOST`
 - `SORTARR_PROXY_HOPS_PROTO`
 - `SORTARR_PROXY_HOPS_PORT`
 - `SORTARR_PROXY_HOPS_PREFIX`
 
+CSRF origin policy:
+- Same-host origin matching is the default and preferred mode.
+- `SORTARR_CSRF_TRUSTED_ORIGINS` is an exact-origin fallback (`scheme://host[:port]`) for token-gated cross-origin submissions.
+- Cross-host trusted origins require explicit opt-in with `SORTARR_ALLOW_CROSS_HOST_TRUSTED_ORIGINS=1`.
+- Trusted-origin fallback is still CSRF-token gated; it is not a token bypass.
+
+Diagnostics:
+- `GET /api/diagnostics/csrf` reports how the current request origin/cookie policy is being evaluated.
+- `GET /api/diagnostics/security-self-check` summarizes the current security posture, including proxy and CSRF settings.
+
 Example for `Cloudflare -> Caddy -> Sortarr`:
-- `SORTARR_PROXY_HOPS=2`
-
-That default setup maps to:
-- `x_for=2`
-- `x_host=1`
-- `x_proto=1`
-
-If you want to be explicit, you can set:
 ```env
-SORTARR_PROXY_HOPS=2
+SORTARR_PROXY_MODE=double
 SORTARR_PROXY_HOPS_FOR=2
 SORTARR_PROXY_HOPS_HOST=1
 SORTARR_PROXY_HOPS_PROTO=1
 ```
 
-Security note: If `SORTARR_PROXY_HOPS` is enabled, make sure Sortarr is only reachable through your reverse proxy. (Do not publish the Sortarr container port directly to the internet).
+Security note: If proxy trust is enabled, make sure Sortarr is only reachable through your reverse proxy. Do not publish the Sortarr container port directly to the internet.
 
 
 ## Requirements and notes:
@@ -348,8 +655,8 @@ Security note: If `SORTARR_PROXY_HOPS` is enabled, make sure Sortarr is only rea
   - Effective media source follows `MEDIA_SOURCE_PREFERENCE` (`arr`, `plex`, `auto`).
   - Effective history source follows `HISTORY_SOURCE_PREFERENCE` (`tautulli`, `jellystat`, `plex`, `auto`).
   - `auto` selects the first available configured source using Sortarr's deterministic order.
-- Tautulli metadata lookups are cached to disk for faster matching; adjust lookup limits/workers and save cadence as needed
-- Setting `TAUTULLI_METADATA_LOOKUP_LIMIT=0` disables metadata matching
+- Tautulli metadata lookups are cached to disk for faster matching; adjust workers/save cadence as needed.
+- `TAUTULLI_METADATA_LOOKUP_LIMIT` and `TAUTULLI_METADATA_LOOKUP_SECONDS` are internal/enforced startup values (not user tuning knobs).
 - Stale Tautulli refresh locks clear after `TAUTULLI_REFRESH_STALE_SECONDS` to avoid stuck matching
 - On first run after an upgrade, Sortarr clears caches and drops legacy Tautulli default env values so new defaults apply
 - When Tautulli matching runs in the background, the UI auto-refreshes to apply playback stats
@@ -357,23 +664,35 @@ Security note: If `SORTARR_PROXY_HOPS` is enabled, make sure Sortarr is only rea
 - When `PUID`/`PGID` are set, the container runs as that user and will chown the config/cache paths on startup. Useful for Unraid users.
 - Treat `Sortarr.env` as a secret; it stores API keys and optional basic auth credentials
 
-- State-changing API requests require a CSRF token header (`X-CSRF-Token`) that matches the `sortarr_csrf` cookie; the UI handles this automatically. If you see "CSRF origin mismatch" errors, you likely need to enable `SORTARR_PROXY_HOPS` and, for mixed proxy chains, possibly tune the per-header overrides (`SORTARR_PROXY_HOPS_FOR`, `HOST`, `PROTO`, `PORT`, `PREFIX`).
+- State-changing API requests require `X-CSRF-Token` matching the `sortarr_csrf` cookie (handled automatically by the UI).
+- If you see **CSRF origin mismatch**, set `SORTARR_PROXY_MODE` first, then use `SORTARR_PROXY_HOPS*` only for custom proxy chains.
+- Proxy edge-case fallbacks (`origin-scheme-fallback-accepted`, `referer-scheme-fallback-accepted`, and trusted-origins via `SORTARR_CSRF_TRUSTED_ORIGINS`) still require a valid CSRF token and are logged as warnings.
 
 
 ## Troubleshooting
 
 ### CSRF and Reverse Proxy Issues
 
-If you access Sortarr through a reverse proxy (e.g., Traefik, Nginx, Cloudflare Tunnel) and encounter a **"CSRF origin mismatch"** error when saving settings, it is likely because Sortarr does not know it is behind a proxy and is rejecting the request because the browser's `Origin` header doesn't match the internal URL.
+If you access Sortarr through a reverse proxy (e.g., Traefik, Nginx, Cloudflare Tunnel) and encounter **CSRF origin mismatch**, Sortarr is usually seeing a host/scheme mismatch between browser `Origin` and effective request URL.
 
-#### The Fix: `SORTARR_PROXY_HOPS`
+Preferred fix path in UI:
+- Open **Settings > Advanced settings > Network & CSRF**.
+- Pick the correct **Proxy mode** (`Direct`, `Single proxy`, `Two proxies`, `Custom`).
+- Save, then retest **Test connection** / **Save and continue**.
 
-You must tell Sortarr how many proxy layers to trust so it can correctly identify its external URL from the `X-Forwarded-*` headers.
+If Setup diagnostics show blank forwarded headers (`X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-For`):
+- Confirm requests are reaching Sortarr through the expected proxy chain.
+- Verify your proxy middleware/forward-auth stack is preserving `X-Forwarded-*` headers.
+- Fix header forwarding first, set `SORTARR_PROXY_MODE` (`direct|single|double`), then tune `SORTARR_PROXY_HOPS*` only if you need `custom` behavior.
 
-- **Set `SORTARR_PROXY_HOPS=1`** if you have a single proxy (most common).
-- **Set `SORTARR_PROXY_HOPS=2`** if you have a double proxy setup (e.g., Cloudflare Tunnel → Traefik → Sortarr).
+#### The Fix: `SORTARR_PROXY_MODE`
 
-#### Important: Header counts can differ
+Set proxy trust so Sortarr can reconstruct the external URL from `X-Forwarded-*` headers.
+
+- **Set `SORTARR_PROXY_MODE=single`** if you have a single proxy (most common).
+- **Set `SORTARR_PROXY_MODE=double`** if you have a double proxy setup (e.g., Cloudflare Tunnel → Traefik → Sortarr).
+
+#### Important: Header counts can differ by header type
 
 Not every `X-Forwarded-*` header necessarily grows at every hop.
 
@@ -381,8 +700,9 @@ Common pattern:
 - `X-Forwarded-For` gets one new entry per proxy
 - `X-Forwarded-Host` and `X-Forwarded-Proto` are often set once by the outermost proxy and then forwarded unchanged by inner proxies
 
-Sortarr now handles that by default:
-- `SORTARR_PROXY_HOPS` controls `X-Forwarded-For`
+Sortarr default behavior:
+- `SORTARR_PROXY_MODE` selects baseline trust behavior (`direct`, `single`, `double`)
+- `SORTARR_PROXY_HOPS` controls `X-Forwarded-For` when you need custom trust counts
 - `X-Forwarded-Host`, `Proto`, `Port`, and `Prefix` default to trusting only one forwarded value when proxy mode is enabled
 
 If your setup needs something else, override the trust count per header:
@@ -399,18 +719,20 @@ If Caddy forwards:
 - `X-Forwarded-Host: sortarr.example.com`
 - `X-Forwarded-Proto: https`
 
-Then this is correct:
+Use:
 ```env
+SORTARR_PROXY_MODE=double
 SORTARR_PROXY_HOPS=2
 ```
 
-Which effectively behaves like:
+Effective trust:
 - `x_for=2`
 - `x_host=1`
 - `x_proto=1`
 
-If needed, you can make that explicit:
+If needed, make it explicit:
 ```env
+SORTARR_PROXY_MODE=custom
 SORTARR_PROXY_HOPS=2
 SORTARR_PROXY_HOPS_FOR=2
 SORTARR_PROXY_HOPS_HOST=1
@@ -418,7 +740,18 @@ SORTARR_PROXY_HOPS_PROTO=1
 ```
 
 #### Security Note
-Only enable this setting if Sortarr is behind a trusted reverse proxy. Do not expose the Sortarr container port directly to the internet if `SORTARR_PROXY_HOPS` is enabled, as it allows clients to spoof their origin via headers.
+Only enable proxy trust if Sortarr is behind a trusted reverse proxy. Do not expose the Sortarr container port directly to the internet when proxy trust is enabled, as it allows clients to spoof their origin via headers.
+
+### Session Secret Key and Ephemeral Warning
+
+Sortarr uses a secret key to sign sessions and bind CSRF tokens to session context.
+
+- Persistent session-secret references are required for normal configured operation.
+- First bootstrap may use a temporary **ephemeral** session secret before the first successful Setup save.
+- Configured startup aborts if the persistent session secret cannot be resolved and unsafe recovery is not enabled.
+- `SORTARR_ALLOW_UNSAFE_EPHEMERAL_RECOVERY=1` is a temporary recovery override for lockout scenarios only.
+- Plaintext session-secret values are migration inputs only. Use `SORTARR_SECRET_KEY_FILE`, `SORTARR_SECRET_KEY_CRED_TARGET`, or Windows `wincred:` references for steady-state runtime configuration.
+- Saving setup applies the configured secret key immediately at runtime, so the bootstrap warning clears without requiring restart.
 
 ### Mismatch Center
 
@@ -639,14 +972,16 @@ If `BASIC_AUTH_USER` and `BASIC_AUTH_PASS` are configured, all `/api/*` endpoint
 For state-changing requests (POST, PUT, PATCH, DELETE), Sortarr enforces CSRF protection.
 - **Required Header**: `X-CSRF-Token`
 - **Matching Cookie**: The header value must match the value of the `sortarr_csrf` cookie.
-- **Validation**: Requests without a matching token will return a `403 Forbidden` error ("CSRF validation failed.").
+- **Origin Policy**: `Origin` or `Referer` must match the current request origin unless an exact trusted origin is explicitly configured.
+- **Trusted Origins**: Trusted-origin fallback remains token-gated and same-host by default; cross-host trust requires explicit opt-in.
+- **Validation**: Requests without a matching token or allowed origin will return `403 Forbidden` ("CSRF validation failed.").
 
 ### Key API Endpoints
 
 | Endpoint | Method | Description |
 | :--- | :--- | :--- |
-| `/api/shows` | GET | Returns a JSON array of all series from Sonarr, enriched with playback stats if configured. Supports `refresh=1` to trigger a background update. |
-| `/api/movies` | GET | Returns a JSON array of all movies from Radarr, enriched with playback stats if configured. Supports `refresh=1`. |
+| `/api/shows` | GET | Returns a JSON array of all series from Sonarr, enriched with playback stats if configured. |
+| `/api/movies` | GET | Returns a JSON array of all movies from Radarr, enriched with playback stats if configured. |
 | `/api/shows.csv` | GET | Returns series data in CSV format. |
 | `/api/movies.csv` | GET | Returns movie data in CSV format. |
 | `/api/status` | GET | Returns the status of the data load and playback matching. Supports `lite=1` for a faster response with fewer details. |
