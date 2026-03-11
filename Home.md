@@ -1,7 +1,7 @@
 Welcome to the Sortarr wiki!
 
 # Sortarr
-![Version](https://img.shields.io/badge/version-0.8.3.1-blue)
+![Version](https://img.shields.io/badge/version-0.8.4-blue)
 
 ## Features
 
@@ -78,10 +78,10 @@ An Unraid template is provided at `docs/unraid-template.xml` to simplify deploym
 5.  **Advanced Settings (Optional)**:
     -   **PUID/PGID**: Defaults to `99` and `100`. Adjust if your appdata requires specific permissions.
     -   **ENV_FILE_PATH**: Defaults to `/config/Sortarr.env`.
-    -   **CACHE_SECONDS**: Default `300`.
     -   **Network & CSRF**: Set proxy mode (`Direct`, `Single proxy`, `Two proxies`, `Custom`) to match your reverse-proxy chain.
+    -   **Waitress trusted proxy**: Optional immediate upstream proxy IP/host for Waitress trusted-proxy handling.
+    -   **Path-prefix proxy hops**: Use `SORTARR_PROXY_HOPS_PREFIX=1` only if you actually publish Sortarr under a path prefix.
     -   **Session secret key**: Use Setup to generate/persist a permanent key for stable sessions and CSRF across restarts/replicas.
-    -   **Tautulli Lookups**: Configure metadata lookup limits and timeouts directly in the template fields.
 6.  **Apply**: Start the container and open the WebUI.
 
 *Support: Use [GitHub Issues](https://github.com/jaredharper1/sortarr/issues) for Unraid-specific support until a community thread is established.*
@@ -454,7 +454,8 @@ Classification labels: `core`, `advanced`, `legacy`, `internal/enforced`.
 | `SORTARR_PROXY_HOPS_HOST` | integer `>=0` | `1` when proxied else `0` | Docker, EXE, local | Trust count for `X-Forwarded-Host` | Misconfiguration can cause origin mismatch |
 | `SORTARR_PROXY_HOPS_PROTO` | integer `>=0` | `1` when proxied else `0` | Docker, EXE, local | Trust count for `X-Forwarded-Proto` | Misconfiguration can cause scheme drift |
 | `SORTARR_PROXY_HOPS_PORT` | integer `>=0` | `1` when proxied else `0` | Docker, EXE, local | Trust count for `X-Forwarded-Port` | none |
-| `SORTARR_PROXY_HOPS_PREFIX` | integer `>=0` | `1` when proxied else `0` | Docker, EXE, local | Trust count for `X-Forwarded-Prefix` | none |
+| `SORTARR_PROXY_HOPS_PREFIX` | integer `>=0` | `0` | Docker, EXE, local | Trust count for `X-Forwarded-Prefix` | Enable only for explicit path-prefix proxy setups |
+| `SORTARR_WAITRESS_TRUSTED_PROXY` | IP, hostname, or `*` | empty (`*` fallback when proxied) | Docker, EXE, local | Immediate upstream proxy trusted by Waitress for forwarded-header preservation | Prefer a specific immediate proxy over wildcard trust |
 | `SORTARR_CSRF_TOKEN_TTL_SECONDS` | integer `>=60` | `7200` | Docker, EXE, local | Session-bound CSRF token TTL | Short TTL can cause frequent token expiry |
 | `SORTARR_CSRF_TRUSTED_ORIGINS` | comma-separated exact origins (`scheme://host[:port]`) | empty | Docker, EXE, local | Optional token-gated origin/referer fallback allow-list | Exact match only; keep minimal |
 | `SORTARR_SESSION_COOKIE_SAMESITE` | `Lax`, `Strict`, `None` | `Lax` | Docker, EXE, local | Session cookie SameSite policy | `None` typically requires secure cookie |
@@ -593,7 +594,8 @@ Typical proxy modes:
 
 When proxy trust is enabled, Sortarr applies trust differently per header:
 - `X-Forwarded-For` uses the configured hop count for client IP trust
-- `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-Port`, and `X-Forwarded-Prefix` default to one trusted forwarded value unless overridden
+- `X-Forwarded-Host`, `X-Forwarded-Proto`, and `X-Forwarded-Port` default to one trusted forwarded value unless overridden
+- `X-Forwarded-Prefix` defaults to `0` and should only be enabled explicitly for path-prefix proxy setups
 
 This matches common proxy chains where every hop appends to `X-Forwarded-For`, but only the outermost proxy sets `Host` / `Proto` and the inner proxy passes them through unchanged.
 
@@ -738,6 +740,185 @@ SORTARR_PROXY_HOPS_FOR=2
 SORTARR_PROXY_HOPS_HOST=1
 SORTARR_PROXY_HOPS_PROTO=1
 ```
+
+#### Proxy Cookbook
+
+Use this cookbook when you want a known-good starting point instead of guessing at proxy hops.
+
+Rules that stay the same across all supported layouts:
+- Set `SORTARR_WAITRESS_TRUSTED_PROXY` to the immediate upstream proxy that talks directly to Sortarr.
+- In Docker, that is usually the proxy container or service name on the shared network (`traefik`, `caddy`, `nginx`).
+- Save proxy settings in Setup, then restart Sortarr so Waitress picks up the new trust settings.
+- Let `X-Forwarded-For` grow with hop depth, but keep `X-Forwarded-Host`, `X-Forwarded-Proto`, and `X-Forwarded-Port` to a single value.
+- Traefik `forwardAuth` middleware does not count as an extra Sortarr proxy hop by itself.
+
+##### Recommended settings by chain
+
+| Chain | Recommended Sortarr settings | `SORTARR_WAITRESS_TRUSTED_PROXY` | Expected forwarded header shape |
+| --- | --- | --- | --- |
+| Direct / no proxy | `SORTARR_PROXY_MODE=direct` | blank | `X-Forwarded-*` absent |
+| Traefik -> Sortarr | `SORTARR_PROXY_MODE=single` | `traefik` or the Traefik IP | `X-Forwarded-For` = 1 value; `Host` = 1; `Proto` = 1; `Port` = 0 or 1 |
+| Caddy -> Sortarr | `SORTARR_PROXY_MODE=single` | `caddy` or the Caddy IP | `X-Forwarded-For` = 1 value; `Host` = 1; `Proto` = 1; `Port` = 0 or 1 |
+| Nginx -> Sortarr | `SORTARR_PROXY_MODE=single` | `nginx` or the Nginx IP | `X-Forwarded-For` = 1 value; `Host` = 1; `Proto` = 1; `Port` = 0 or 1 |
+| Cloudflared -> Traefik -> Sortarr | `SORTARR_PROXY_MODE=double` | `traefik` or the Traefik IP | `X-Forwarded-For` = 2 values; `Host` = 1; `Proto` = 1; `Port` = 0 or 1 |
+| Cloudflared -> Caddy -> Sortarr | `SORTARR_PROXY_MODE=double` | `caddy` or the Caddy IP | `X-Forwarded-For` = 2 values; `Host` = 1; `Proto` = 1; `Port` = 0 or 1 |
+| Cloudflared -> Nginx -> Sortarr | `SORTARR_PROXY_MODE=double` | `nginx` or the Nginx IP | `X-Forwarded-For` = 2 values; `Host` = 1; `Proto` = 1; `Port` = 0 or 1 |
+| Traefik `forwardAuth` -> Sortarr | `SORTARR_PROXY_MODE=single` | `traefik` or the Traefik IP | Same as single-proxy; auth middleware does not add a hop |
+| Cloudflared -> Traefik `forwardAuth` -> Sortarr | `SORTARR_PROXY_MODE=double` | `traefik` or the Traefik IP | Same as double-proxy; auth middleware does not add a hop |
+| Three proxies (for example `cloudflared -> Traefik -> Caddy -> Sortarr`) | `SORTARR_PROXY_MODE=custom`<br>`SORTARR_PROXY_HOPS=3`<br>`SORTARR_PROXY_HOPS_FOR=3`<br>`SORTARR_PROXY_HOPS_HOST=1`<br>`SORTARR_PROXY_HOPS_PROTO=1`<br>`SORTARR_PROXY_HOPS_PORT=1` | The last proxy before Sortarr (`caddy` in this example) | `X-Forwarded-For` = 3 values; `Host` = 1; `Proto` = 1; `Port` = 0 or 1 |
+| Path-prefix publish (for example `/sortarr`) | Start with the normal chain above, then add `SORTARR_PROXY_MODE=custom` and `SORTARR_PROXY_HOPS_PREFIX=1` | The last proxy before Sortarr | `X-Forwarded-Prefix` = 1 value; keep `Host` / `Proto` / `Port` single-valued |
+
+##### Expected forwarded-header shapes
+
+Healthy requests usually look like this:
+- Single proxy:
+  - `X-Forwarded-For: 203.0.113.10`
+  - `X-Forwarded-Host: sortarr.example.com`
+  - `X-Forwarded-Proto: https`
+  - `X-Forwarded-Port: 443` or blank
+- Double proxy:
+  - `X-Forwarded-For: 203.0.113.10, 172.21.0.5`
+  - `X-Forwarded-Host: sortarr.example.com`
+  - `X-Forwarded-Proto: https`
+  - `X-Forwarded-Port: 443` or blank
+- Triple / custom:
+  - `X-Forwarded-For` has one entry per proxy hop
+  - `X-Forwarded-Host` stays single-valued
+  - `X-Forwarded-Proto` stays single-valued
+  - `X-Forwarded-Port` stays single-valued or blank
+
+##### Known-good Traefik snippet
+
+Traefik's normal forwarding behavior is already compatible with Sortarr. The critical part is trusting only the previous proxy or network on the entrypoint. If you use `forwardAuth`, keep `trustForwardHeader: true`; it does not change Sortarr hop count.
+
+`traefik.yml`
+```yaml
+entryPoints:
+  websecure:
+    address: ":443"
+    forwardedHeaders:
+      trustedIPs:
+        - "172.18.0.0/16"
+        - "127.0.0.1/32"
+
+providers:
+  file:
+    filename: "/etc/traefik/dynamic.yml"
+```
+
+`dynamic.yml`
+```yaml
+http:
+  routers:
+    sortarr:
+      rule: "Host(`sortarr.example.com`)"
+      entryPoints:
+        - websecure
+      tls: {}
+      service: sortarr
+      # Uncomment if you use Traefik forward-auth. This does not add a Sortarr proxy hop.
+      # middlewares:
+      #   - auth
+
+  # middlewares:
+  #   auth:
+  #     forwardAuth:
+  #       address: "http://auth:4181/auth"
+  #       trustForwardHeader: true
+
+  services:
+    sortarr:
+      loadBalancer:
+        servers:
+          - url: "http://sortarr:8787"
+```
+
+##### Known-good Caddy snippet
+
+This pattern is safe both when Caddy is the public TLS edge and when Caddy sits behind another trusted proxy such as cloudflared. It preserves incoming single-value `Host` / `Proto` / `Port` when they already exist, otherwise it derives them from the current request.
+
+```caddyfile
+{
+    admin off
+    servers {
+        trusted_proxies static private_ranges 172.18.0.0/16 127.0.0.1/32
+    }
+}
+
+https://sortarr.example.com {
+    map {http.request.header.X-Forwarded-Host} {sortarr_forwarded_host} {
+        "" {http.request.host}
+        default {http.request.header.X-Forwarded-Host}
+    }
+    map {http.request.header.X-Forwarded-Proto} {sortarr_forwarded_proto} {
+        "" {scheme}
+        default {http.request.header.X-Forwarded-Proto}
+    }
+    map {http.request.header.X-Forwarded-Port} {sortarr_forwarded_port} {
+        "" {http.request.port}
+        default {http.request.header.X-Forwarded-Port}
+    }
+    reverse_proxy sortarr:8787 {
+        header_up Host {sortarr_forwarded_host}
+        header_up X-Forwarded-Host {sortarr_forwarded_host}
+        header_up X-Forwarded-Proto {sortarr_forwarded_proto}
+        header_up X-Forwarded-Port {sortarr_forwarded_port}
+    }
+}
+```
+
+##### Known-good Nginx snippet
+
+This Nginx pattern does the same normalization as the Caddy example: preserve existing single-value forwarded headers if a trusted upstream already set them, otherwise derive them locally and append only `X-Forwarded-For`.
+
+```nginx
+http {
+    map $http_x_forwarded_host $sortarr_forwarded_host {
+        default $http_x_forwarded_host;
+        "" $http_host;
+    }
+    map $http_x_forwarded_proto $sortarr_forwarded_proto {
+        default $http_x_forwarded_proto;
+        "" $scheme;
+    }
+    map $http_x_forwarded_port $sortarr_forwarded_port {
+        default $http_x_forwarded_port;
+        "" $server_port;
+    }
+
+    server {
+        listen 443 ssl;
+        server_name sortarr.example.com;
+        ssl_certificate /etc/nginx/certs/fullchain.pem;
+        ssl_certificate_key /etc/nginx/certs/privkey.pem;
+
+        location / {
+            proxy_set_header Host $sortarr_forwarded_host;
+            proxy_set_header X-Forwarded-Host $sortarr_forwarded_host;
+            proxy_set_header X-Forwarded-Proto $sortarr_forwarded_proto;
+            proxy_set_header X-Forwarded-Port $sortarr_forwarded_port;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_pass http://sortarr:8787;
+        }
+    }
+}
+```
+
+##### Bad header shapes
+
+These shapes cause problems and should be normalized at the immediate proxy:
+- Bad:
+  - `X-Forwarded-Proto: https, https`
+  - `X-Forwarded-Port: 443, 443`
+- Good:
+  - `X-Forwarded-Proto: https`
+  - `X-Forwarded-Port: 443`
+  - `X-Forwarded-For: 203.0.113.10, 172.21.0.5`
+
+Why this matters:
+- Waitress 3.x can reject comma-separated `X-Forwarded-Proto` or `X-Forwarded-Port` when those headers are trusted.
+- Sortarr diagnostics now warn about this explicitly so it does not look like a random CSRF failure.
+- Only `X-Forwarded-For` should reflect the full proxy chain. `Host` / `Proto` / `Port` should stay single-valued.
 
 #### Security Note
 Only enable proxy trust if Sortarr is behind a trusted reverse proxy. Do not expose the Sortarr container port directly to the internet when proxy trust is enabled, as it allows clients to spoof their origin via headers.
