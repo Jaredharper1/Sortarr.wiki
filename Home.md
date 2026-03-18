@@ -1,7 +1,16 @@
 Welcome to the Sortarr wiki!
 
 # Sortarr
-![Version](https://img.shields.io/badge/version-0.8.4-blue)
+![Version](https://img.shields.io/badge/version-0.8.6-blue)
+
+## 0.8.6 Release Notes
+
+`0.8.6` is the release focused on resolving the current GitHub CSRF and auth issue set.
+
+- Fixes setup/save CSRF failures across direct HTTP, LAN proxy, and trusted HTTPS proxy deployments by making cookie security request-aware and by preserving trusted `X-Forwarded-*` headers through Waitress.
+- Adds a simple Sonarr-style authentication choice: `Basic` or `External`. Direct installs and transparent reverse proxies keep `Basic`; reverse proxies that already handle login can now opt into `External`.
+- Preserves submitted setup values after failed save/test attempts and adds clearer diagnostics when cookie transport or proxy trust would break the next POST.
+- If you are on `0.8.5.1` and seeing `token-missing-cookie` or `CSRF origin mismatch on every Save`, upgrade to `0.8.6` first before changing proxy settings further.
 
 ## Features
 
@@ -25,12 +34,14 @@ Welcome to the Sortarr wiki!
 -   Compressed CSV API responses for large payloads
 -   Multiple Sonarr/Radarr instances with optional friendly names
 -   Path mapping support for Docker volume paths (map container paths to host paths)
--   Optional basic auth and configurable cache
+-   Simple authentication boundary choice: `Basic` or `External`
+-   Request-aware CSRF diagnostics and reverse-proxy troubleshooting
 -   Optional playback stats from Tautulli, Jellystat, and/or Plex with a selectable preferred history source
 -   Playback match status orbs beside titles to flag potential mismatches (only with a playback provider configured)
 -   Shows/Movies top-level tabs with optional per-tab Plex library scoping (multi-select)
 -   Plex Insights drawer with hubs (section filter), match health summary, activities, and butler tasks (when Plex is configured)
 -   Audio/subtitle language columns with filters and quick chips
+-   Exact `FPS` and `BPPF` for Radarr movie rows, plus exact `FPS` / `BPPF` in Sonarr episode expansions when Arr file metadata reports frame rate
 
 ## Deployment (Docker)
 
@@ -52,7 +63,7 @@ Deploy Sortarr using Docker Compose for the easiest setup.
 ### ACCESS AND SETUP
 
 - **URL**: Open `http://<host>:9595` in your browser.
-- **Initialization**: The first visit automatically redirects to `/setup`, where you can configure your Sonarr/Radarr instances.
+- **Initialization**: The first visit automatically redirects to `/setup`, where you can configure your Sonarr/Radarr instances and choose who handles login: `Basic` or `External`.
 
 ![Setup Page](https://raw.githubusercontent.com/Jaredharper1/Sortarr/main/docs/screenshots/setup-page.png)
 
@@ -78,9 +89,9 @@ An Unraid template is provided at `docs/unraid-template.xml` to simplify deploym
 5.  **Advanced Settings (Optional)**:
     -   **PUID/PGID**: Defaults to `99` and `100`. Adjust if your appdata requires specific permissions.
     -   **ENV_FILE_PATH**: Defaults to `/config/Sortarr.env`.
-    -   **Network & CSRF**: Set proxy mode (`Direct`, `Single proxy`, `Two proxies`, `Custom`) to match your reverse-proxy chain.
-    -   **Waitress trusted proxy**: Optional immediate upstream proxy IP/host for Waitress trusted-proxy handling.
-    -   **Path-prefix proxy hops**: Use `SORTARR_PROXY_HOPS_PREFIX=1` only if you actually publish Sortarr under a path prefix.
+    -   **Network & CSRF**: Set `SORTARR_PROXY_MODE` (`Direct`, `Single proxy`, `Two proxies`, `Custom`) to match your reverse-proxy chain.
+    -   **Waitress trusted proxy**: Set `SORTARR_WAITRESS_TRUSTED_PROXY` to the immediate upstream proxy IP/host for Waitress trusted-proxy handling.
+    -   **Path-prefix proxy hops**: Use `SORTARR_PROXY_MODE=custom` with `SORTARR_PROXY_HOPS_PREFIX=1` only if you actually publish Sortarr under a path prefix.
     -   **Session secret key**: Use Setup to generate/persist a permanent key for stable sessions and CSRF across restarts/replicas.
 6.  **Apply**: Start the container and open the WebUI.
 
@@ -261,7 +272,9 @@ Use `Sortarr.minimal.env.example` first, then add advanced/compatibility variabl
 - Arr: `SONARR_URL` + `SONARR_API_KEY*` and/or `RADARR_URL` + `RADARR_API_KEY*`
 - Plex: `PLEX_URL` + `PLEX_TOKEN*`
 - `SORTARR_PROXY_MODE` (`direct|single|double|custom`)
-- Required auth: `BASIC_AUTH_USER` + (`BASIC_AUTH_PASS_FILE` or `BASIC_AUTH_PASS_CRED_TARGET`)
+- `SORTARR_WAITRESS_TRUSTED_PROXY` (recommended for proxied deployments; required for `SORTARR_AUTH_METHOD=external`)
+- Authentication boundary `Basic`: `SORTARR_AUTH_METHOD=basic` plus `BASIC_AUTH_USER` + (`BASIC_AUTH_PASS_FILE` or `BASIC_AUTH_PASS_CRED_TARGET`)
+- Authentication boundary `External`: `SORTARR_AUTH_METHOD=external` plus `SORTARR_UPSTREAM_AUTH_HEADER`
 - Optional CSRF escape hatch: `SORTARR_CSRF_TRUSTED_ORIGINS` (exact origins only)
 
 Everything outside this set is advanced, legacy compatibility, or internal/enforced.
@@ -308,6 +321,7 @@ Classification labels: `core`, `advanced`, `legacy`, `internal/enforced`.
 | `RADARR_URL_EXTERNAL` |
 | `RADARR_URL_EXTERNAL_2` |
 | `RADARR_URL_EXTERNAL_3` |
+| `SORTARR_AUTH_METHOD` |
 | `SONARR_API_KEY` |
 | `SONARR_API_KEY_2` |
 | `SONARR_API_KEY_2_CRED_TARGET` |
@@ -337,7 +351,9 @@ Classification labels: `core`, `advanced`, `legacy`, `internal/enforced`.
 | `SORTARR_SECRET_KEY_FILE` |
 | `SORTARR_SESSION_COOKIE_SAMESITE` |
 | `SORTARR_SESSION_COOKIE_SECURE` |
+| `SORTARR_UPSTREAM_AUTH_HEADER` |
 | `SORTARR_USE_WAITRESS` |
+| `SORTARR_WAITRESS_TRUSTED_PROXY` |
 | `WAITRESS_THREADS` |
 
 ###### `advanced`
@@ -403,6 +419,9 @@ Classification labels: `core`, `advanced`, `legacy`, `internal/enforced`.
 | `SORTARR_PROXY_HOPS_PORT` |
 | `SORTARR_PROXY_HOPS_PREFIX` |
 | `SORTARR_PROXY_HOPS_PROTO` |
+| `SORTARR_PUBLIC_HOST` |
+| `SORTARR_PUBLIC_ORIGIN` |
+| `SORTARR_PUBLIC_URL` |
 | `SORTARR_RADARR_LITE_FIRST` |
 | `SORTARR_STRICT_INSTANCE_ERRORS` |
 | `SORTARR_WINDOWS_CREDSTORE` |
@@ -459,13 +478,16 @@ Classification labels: `core`, `advanced`, `legacy`, `internal/enforced`.
 | `SORTARR_CSRF_TOKEN_TTL_SECONDS` | integer `>=60` | `7200` | Docker, EXE, local | Session-bound CSRF token TTL | Short TTL can cause frequent token expiry |
 | `SORTARR_CSRF_TRUSTED_ORIGINS` | comma-separated exact origins (`scheme://host[:port]`) | empty | Docker, EXE, local | Optional token-gated origin/referer fallback allow-list | Exact match only; keep minimal |
 | `SORTARR_SESSION_COOKIE_SAMESITE` | `Lax`, `Strict`, `None` | `Lax` | Docker, EXE, local | Session cookie SameSite policy | `None` typically requires secure cookie |
-| `SORTARR_SESSION_COOKIE_SECURE` | `0/1`, bool-like | `0` | Docker, EXE, local | Marks session cookie as Secure | Prefer `1` behind HTTPS |
+| `SORTARR_SESSION_COOKIE_SECURE` | `0/1`, bool-like, or unset | request-aware auto | Docker, EXE, local | Overrides request-aware cookie security when explicitly set; unset follows effective scheme/HTTPS hints | Use `0` for plain HTTP deployments; use `1` only when you are sure browsers always reach Sortarr over HTTPS |
+| `SORTARR_PUBLIC_HOST` / `SORTARR_PUBLIC_URL` / `SORTARR_PUBLIC_ORIGIN` | exact public URL/origin value | empty | Docker, EXE, local | Optional HTTPS hint for cookie security when the public deployment is HTTPS but proxy trust is incomplete | Only use `https://...` values that match your real public deployment; remove stale HTTPS values on plain HTTP installs |
 
 ##### Auth and secret-key posture
 
 | Variable/arg name | Allowed values | Default | Scope (Docker/EXE/local) | Effect | Security notes |
 |---|---|---|---|---|---|
-| `BASIC_AUTH_USER` | string | empty | Docker, EXE, local | Enables basic auth when set with password | Use with TLS only |
+| `SORTARR_AUTH_METHOD` | `basic`, `external` | `basic` | Docker, EXE, local | Selects whether Sortarr handles login itself or trusts a verified upstream identity header | `external` is opt-in and should only be used behind a trusted reverse proxy |
+| `SORTARR_UPSTREAM_AUTH_HEADER` | HTTP header name | `X-Forwarded-User` | Docker, EXE, local | Header used for authenticated identity in `external` mode | Only trusted from the configured immediate proxy; direct spoofed headers are rejected |
+| `BASIC_AUTH_USER` | string | empty | Docker, EXE, local | Enables Sortarr-managed Basic Auth when `SORTARR_AUTH_METHOD=basic` and a password is configured | Use with TLS only |
 | `BASIC_AUTH_PASS` | string/secret ref | empty | Docker, EXE, local | Basic auth password | Prefer `_FILE` / `_CRED_TARGET` / `wincred:` |
 | `SORTARR_SECRET_KEY` | string/secret ref compatibility input | empty | Docker, EXE, local | Session-secret migration or compatibility input | Plaintext is migration-only; prefer `_FILE` / `_CRED_TARGET` / `wincred:` |
 | `SORTARR_SECRET_KEY_FILE` | filesystem path | empty | Docker, EXE, local | Preferred file-based source for session key | Recommended for Docker/Unraid |
@@ -579,7 +601,7 @@ Rule of thumb: configure exactly one secret source per variable (`VAR`, `VAR_FIL
 
 **NOTE**
 
-**Reverse proxy / HTTPS (Traefik, Nginx, Cloudflare, etc.)**
+**Reverse proxy / HTTPS (Traefik, Nginx, Cloudflare Tunnel, etc.)**
 
 Sortarr can run behind a reverse proxy. In that case it may need to trust `X-Forwarded-*` headers so Flask correctly detects the external scheme/host (for example `https://sortarr.mydomain.com`). If this is not set correctly, you may see errors like **"CSRF origin mismatch"** during setup when accessing Sortarr via HTTPS through a proxy.
 
@@ -617,7 +639,7 @@ Diagnostics:
 - `GET /api/diagnostics/csrf` reports how the current request origin/cookie policy is being evaluated.
 - `GET /api/diagnostics/security-self-check` summarizes the current security posture, including proxy and CSRF settings.
 
-Example for `Cloudflare -> Caddy -> Sortarr`:
+Example for `Cloudflare Tunnel -> Caddy -> Sortarr`:
 ```env
 SORTARR_PROXY_MODE=double
 SORTARR_PROXY_HOPS_FOR=2
@@ -630,7 +652,11 @@ Security note: If proxy trust is enabled, make sure Sortarr is only reachable th
 
 ## Requirements and notes:
 
-- Basic auth is optional but recommended if exposed beyond your LAN
+- Choose one auth boundary, not two:
+  - `Basic` means Sortarr handles login itself.
+  - `External` means your reverse proxy handles login and Sortarr trusts a verified upstream identity header from that proxy.
+- Direct installs and ordinary reverse proxies should normally stay on `Basic`.
+- If your reverse proxy already does its own login, switch Sortarr to `External` instead of stacking two separate Basic Auth layers.
 - Docker image runs a single Waitress process with multiple threads (default `--threads=4`) to keep cache/refresh state consistent
 - Designed for on-demand queries with persistent caching; the UI only polls while playback matching finishes
 - No database or media filesystem access required
@@ -677,6 +703,13 @@ Security note: If proxy trust is enabled, make sure Sortarr is only reachable th
 
 If you access Sortarr through a reverse proxy (e.g., Traefik, Nginx, Cloudflare Tunnel) and encounter **CSRF origin mismatch**, Sortarr is usually seeing a host/scheme mismatch between browser `Origin` and effective request URL.
 
+If you are still on `0.8.5.1` or earlier and see:
+- `CSRF origin mismatch`
+- `token-missing-cookie`
+- `CSRF origin mismatch on every Save`
+
+upgrade to `0.8.6` first. That release fixes the Waitress forwarded-header regression, request-aware setup/session cookie security, and failed-save setup persistence.
+
 Preferred fix path in UI:
 - Open **Settings > Advanced settings > Network & CSRF**.
 - Pick the correct **Proxy mode** (`Direct`, `Single proxy`, `Two proxies`, `Custom`).
@@ -686,6 +719,17 @@ If Setup diagnostics show blank forwarded headers (`X-Forwarded-Proto`, `X-Forwa
 - Confirm requests are reaching Sortarr through the expected proxy chain.
 - Verify your proxy middleware/forward-auth stack is preserving `X-Forwarded-*` headers.
 - Fix header forwarding first, set `SORTARR_PROXY_MODE` (`direct|single|double`), then tune `SORTARR_PROXY_HOPS*` only if you need `custom` behavior.
+
+If you access Sortarr directly over plain HTTP and see `token-missing-cookie`:
+- remove any stale `https://...` value from `SORTARR_PUBLIC_HOST`, `SORTARR_PUBLIC_URL`, or `SORTARR_PUBLIC_ORIGIN`
+- or set `SORTARR_SESSION_COOKIE_SECURE=0`
+- then reload Setup and retry
+
+If your reverse proxy already does its own login and Sortarr still prompts for Basic Auth or rejects credentials:
+- leave proxy mode as normal (`single`, `double`, or `custom`)
+- switch **Authentication Method** to `External`
+- set `SORTARR_WAITRESS_TRUSTED_PROXY` to the immediate upstream proxy
+- set `SORTARR_UPSTREAM_AUTH_HEADER` to the verified identity header your proxy injects
 
 #### The Fix: `SORTARR_PROXY_MODE`
 
@@ -760,13 +804,13 @@ Rules that stay the same across all supported layouts:
 | Traefik -> Sortarr | `SORTARR_PROXY_MODE=single` | `traefik` or the Traefik IP | `X-Forwarded-For` = 1 value; `Host` = 1; `Proto` = 1; `Port` = 0 or 1 |
 | Caddy -> Sortarr | `SORTARR_PROXY_MODE=single` | `caddy` or the Caddy IP | `X-Forwarded-For` = 1 value; `Host` = 1; `Proto` = 1; `Port` = 0 or 1 |
 | Nginx -> Sortarr | `SORTARR_PROXY_MODE=single` | `nginx` or the Nginx IP | `X-Forwarded-For` = 1 value; `Host` = 1; `Proto` = 1; `Port` = 0 or 1 |
-| Cloudflared -> Traefik -> Sortarr | `SORTARR_PROXY_MODE=double` | `traefik` or the Traefik IP | `X-Forwarded-For` = 2 values; `Host` = 1; `Proto` = 1; `Port` = 0 or 1 |
-| Cloudflared -> Caddy -> Sortarr | `SORTARR_PROXY_MODE=double` | `caddy` or the Caddy IP | `X-Forwarded-For` = 2 values; `Host` = 1; `Proto` = 1; `Port` = 0 or 1 |
-| Cloudflared -> Nginx -> Sortarr | `SORTARR_PROXY_MODE=double` | `nginx` or the Nginx IP | `X-Forwarded-For` = 2 values; `Host` = 1; `Proto` = 1; `Port` = 0 or 1 |
+| Cloudflare Tunnel -> Traefik -> Sortarr | `SORTARR_PROXY_MODE=double` | `traefik` or the Traefik IP | `X-Forwarded-For` = 2 values; `Host` = 1; `Proto` = 1; `Port` = 0 or 1 |
+| Cloudflare Tunnel -> Caddy -> Sortarr | `SORTARR_PROXY_MODE=double` | `caddy` or the Caddy IP | `X-Forwarded-For` = 2 values; `Host` = 1; `Proto` = 1; `Port` = 0 or 1 |
+| Cloudflare Tunnel -> Nginx -> Sortarr | `SORTARR_PROXY_MODE=double` | `nginx` or the Nginx IP | `X-Forwarded-For` = 2 values; `Host` = 1; `Proto` = 1; `Port` = 0 or 1 |
 | Traefik `forwardAuth` -> Sortarr | `SORTARR_PROXY_MODE=single` | `traefik` or the Traefik IP | Same as single-proxy; auth middleware does not add a hop |
-| Cloudflared -> Traefik `forwardAuth` -> Sortarr | `SORTARR_PROXY_MODE=double` | `traefik` or the Traefik IP | Same as double-proxy; auth middleware does not add a hop |
-| Three proxies (for example `cloudflared -> Traefik -> Caddy -> Sortarr`) | `SORTARR_PROXY_MODE=custom`<br>`SORTARR_PROXY_HOPS=3`<br>`SORTARR_PROXY_HOPS_FOR=3`<br>`SORTARR_PROXY_HOPS_HOST=1`<br>`SORTARR_PROXY_HOPS_PROTO=1`<br>`SORTARR_PROXY_HOPS_PORT=1` | The last proxy before Sortarr (`caddy` in this example) | `X-Forwarded-For` = 3 values; `Host` = 1; `Proto` = 1; `Port` = 0 or 1 |
-| Path-prefix publish (for example `/sortarr`) | Start with the normal chain above, then add `SORTARR_PROXY_MODE=custom` and `SORTARR_PROXY_HOPS_PREFIX=1` | The last proxy before Sortarr | `X-Forwarded-Prefix` = 1 value; keep `Host` / `Proto` / `Port` single-valued |
+| Cloudflare Tunnel -> Traefik `forwardAuth` -> Sortarr | `SORTARR_PROXY_MODE=double` | `traefik` or the Traefik IP | Same as double-proxy; auth middleware does not add a hop |
+| Three proxies (for example `Cloudflare Tunnel -> Traefik -> Caddy -> Sortarr`) | `SORTARR_PROXY_MODE=custom`<br>`SORTARR_PROXY_HOPS=3`<br>`SORTARR_PROXY_HOPS_FOR=3`<br>`SORTARR_PROXY_HOPS_HOST=1`<br>`SORTARR_PROXY_HOPS_PROTO=1`<br>`SORTARR_PROXY_HOPS_PORT=1` | The last proxy before Sortarr (`caddy` in this example) | `X-Forwarded-For` = 3 values; `Host` = 1; `Proto` = 1; `Port` = 0 or 1 |
+| Path-prefix publish (for example `/sortarr`) | Start with the normal chain above, then add `SORTARR_PROXY_MODE=custom` and `SORTARR_PROXY_HOPS_PREFIX=1`. Leave prefix trust off unless you actually publish Sortarr under a path prefix. | The last proxy before Sortarr | `X-Forwarded-Prefix` = 1 value; keep `Host` / `Proto` / `Port` single-valued |
 
 ##### Expected forwarded-header shapes
 
@@ -835,7 +879,7 @@ http:
 
 ##### Known-good Caddy snippet
 
-This pattern is safe both when Caddy is the public TLS edge and when Caddy sits behind another trusted proxy such as cloudflared. It preserves incoming single-value `Host` / `Proto` / `Port` when they already exist, otherwise it derives them from the current request.
+This pattern is safe both when Caddy is the public TLS edge and when Caddy sits behind another trusted proxy such as Cloudflare Tunnel. It preserves incoming single-value `Host` / `Proto` / `Port` when they already exist, otherwise it derives them from the current request.
 
 ```caddyfile
 {
@@ -1146,7 +1190,13 @@ Sortarr provides a read-only HTTP API that powers the frontend and can be used f
 
 ### Authentication
 
-If `BASIC_AUTH_USER` and `BASIC_AUTH_PASS` are configured, all `/api/*` endpoints require **Basic Authentication**. Include the `Authorization: Basic <credentials>` header in your requests.
+Sortarr has two auth modes:
+
+- `basic`: Sortarr handles login itself. `/api/*` endpoints require **Basic Authentication** when `BASIC_AUTH_USER` and the matching password are configured.
+- `external`: your trusted reverse proxy handles login and Sortarr trusts the configured upstream identity header (default `X-Forwarded-User`) from that proxy. Direct spoofed headers are rejected.
+
+If you use `basic`, include the `Authorization: Basic <credentials>` header in your requests.
+If you use `external`, send requests through the trusted proxy boundary rather than directly to the Sortarr port.
 
 ### CSRF Protection
 
