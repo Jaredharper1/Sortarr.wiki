@@ -1,15 +1,15 @@
 Welcome to the Sortarr wiki!
 
 # Sortarr
-![Version](https://img.shields.io/badge/version-0.8.9-blue)
+![Version](https://img.shields.io/badge/version-0.8.10-blue)
 
 ## Features
 
--   Analyse libraries from Sonarr, Radarr, Plex, or Jellyfin in one interface
--   Overlay playback and history data from Tautulli, Jellystat, Streamystats, or Plex
--   Use provider-aware insights for Plex and Jellyfin, including sessions, activities, library views, hubs, and match health where supported
+-   Analyse libraries from Sonarr, Radarr, Plex, Jellyfin, or Emby in one interface
+-   Overlay playback and history data from Tautulli, Tracearr, Jellystat, Streamystats, or Plex
+-   Use provider-aware insights for Plex, Jellyfin, and Emby, including sessions, activities, library views, hubs, and match health where supported
 -   Compare providers with Mismatch Center and playback-match diagnostics
--   Drill down from series to seasons and episodes across Arr, Plex, and Jellyfin-backed views
+-   Drill down from series to seasons and episodes across Arr, Plex, Jellyfin, and Emby-backed views
 -   Support multiple Sonarr and Radarr instances with optional friendly names and path maps
 -   Filter large libraries with search, advanced rules, chips, grouped column toggles, and fullscreen table mode
 -   Export the active filtered view to CSV
@@ -25,10 +25,12 @@ Welcome to the Sortarr wiki!
 -   Radarr
 -   Plex
 -   Jellyfin
+-   Emby
 
 ### History providers
 
 -   Tautulli
+-   Tracearr
 -   Jellystat
 -   Streamystats
 -   Plex
@@ -37,6 +39,7 @@ Welcome to the Sortarr wiki!
 
 -   Plex
 -   Jellyfin
+-   Emby
 
 ## Deployment (Docker)
 
@@ -58,16 +61,16 @@ Deploy Sortarr using Docker Compose for the easiest setup.
 ### ACCESS AND SETUP
 
 - **URL**: Open `http://<host>:9595` in your browser.
-- **Initialization**: The first visit automatically redirects to `/setup`, where you can configure your media and history providers and choose who handles login: `Basic` or `External`.
+- **Initialization**: The first visit automatically redirects to `/setup`, where you can configure your media and history providers and choose who handles login: `Basic`, `Basic (local bypass)`, or `External`.
 
 ### Current setup flow
 
 The setup UI is organized into five steps:
 
-1. **Media info source**: choose `Sonarr/Radarr`, `Plex`, `Jellyfin`, or `Auto`.
-2. **Playback history source**: choose `Auto`, `Tautulli`, `Jellystat`, `Streamystats`, or `Plex`.
-3. **Playback and enrichment providers**: optionally add `Plex` and/or `Jellyfin`, and choose a preferred provider-insights source when both are configured.
-4. **Protect access**: choose `Basic` or `External` auth, set proxy mode, and persist the session secret.
+1. **Media info source**: choose `Sonarr/Radarr`, `Plex`, `Jellyfin`, `Emby`, or `Auto`.
+2. **Playback history source**: choose `Auto`, `Tautulli`, `Tracearr`, `Jellystat`, `Streamystats`, or `Plex`.
+3. **Playback and enrichment providers**: optionally add `Plex`, `Jellyfin`, and/or `Emby`, and choose a preferred provider-insights source when multiple supported providers are configured.
+4. **Protect access**: choose `Basic`, `Basic (local bypass)`, or `External` auth, set proxy mode, and persist the session secret.
 5. **Advanced network and performance**: configure secret storage, proxy trust, and provider performance overrides when needed.
 
 Optional provider blocks support inline connection tests, stored-secret reuse for tests, and explicit **Remove connection** actions for saved optional connections.
@@ -248,6 +251,13 @@ Playback stats from Tautulli can be integrated to show watch history and bitrate
 - **`TAUTULLI_URL`**: The base URL of your Tautulli instance.
 - **`TAUTULLI_API_KEY`**: Your Tautulli API key.
 
+### Tracearr (optional)
+
+Tracearr can be used as an Arr-backed history provider.
+- **`TRACEARR_URL`**: The base URL of your Tracearr instance.
+- **`TRACEARR_API_KEY`**: Your Tracearr public API key.
+- Sortarr uses Tracearr's public API and automatically prefers stable-ID matching when the public library/items fields are available; otherwise it falls back to title/year matching.
+
 ### Jellystat (optional)
 
 Playback stats from Jellystat can be integrated as an alternative or additional history source.
@@ -274,6 +284,15 @@ Jellyfin can be used as a direct media source and as a playback/enrichment provi
 - **`JELLYFIN_LIBRARY_IDS_SONARR`**: Optional. Comma-separated Jellyfin library IDs to use for show/series matching.
 - **`JELLYFIN_LIBRARY_IDS_RADARR`**: Optional. Comma-separated Jellyfin library IDs to use for movie matching.
 
+### Emby (optional)
+
+Emby can be used as a direct media source and as a playback/enrichment provider for provider insights, sessions, and library metadata.
+- **`EMBY_URL`**: The base URL of your Emby server.
+- **`EMBY_API_KEY`**: Your Emby API key.
+- **`EMBY_USER_ID`**: Optional explicit Emby user ID. Sortarr can auto-resolve it when credentials are available.
+- **`EMBY_LIBRARY_IDS_SONARR`**: Optional. Comma-separated Emby library IDs to use for show/series matching.
+- **`EMBY_LIBRARY_IDS_RADARR`**: Optional. Comma-separated Emby library IDs to use for movie matching.
+
 ### Plex (optional)
 
 Plex can be used as a media source, a history source, or as a playback/enrichment provider for provider insights.
@@ -297,11 +316,13 @@ Use `Sortarr.minimal.env.example` first, then add advanced/compatibility variabl
 - Arr: `SONARR_URL` + `SONARR_API_KEY*` and/or `RADARR_URL` + `RADARR_API_KEY*`
 - Plex: `PLEX_URL` + `PLEX_TOKEN*`
 - Jellyfin: `JELLYFIN_URL` + `JELLYFIN_API_KEY*`
-- Optional history path: `TAUTULLI_URL` + `TAUTULLI_API_KEY*`, `JELLYSTAT_URL` + `JELLYSTAT_API_KEY*`, `STREAMYSTATS_URL` + `STREAMYSTATS_API_KEY*`, or Plex history reuse
-- Optional playback/enrichment path: `PLEX_URL` + `PLEX_TOKEN*` and/or `JELLYFIN_URL` + `JELLYFIN_API_KEY*`
+- Emby: `EMBY_URL` + `EMBY_API_KEY*`
+- Optional history path: `TAUTULLI_URL` + `TAUTULLI_API_KEY*`, `TRACEARR_URL` + `TRACEARR_API_KEY*`, `JELLYSTAT_URL` + `JELLYSTAT_API_KEY*`, `STREAMYSTATS_URL` + `STREAMYSTATS_API_KEY*`, or Plex history reuse
+- Optional playback/enrichment path: `PLEX_URL` + `PLEX_TOKEN*`, `JELLYFIN_URL` + `JELLYFIN_API_KEY*`, and/or `EMBY_URL` + `EMBY_API_KEY*`
 - `SORTARR_PROXY_MODE` (`direct|single|double|custom`)
 - `SORTARR_WAITRESS_TRUSTED_PROXY` (recommended for proxied deployments; required for `SORTARR_AUTH_METHOD=external`)
 - Authentication boundary `Basic`: `SORTARR_AUTH_METHOD=basic` plus `BASIC_AUTH_USER` + (`BASIC_AUTH_PASS_FILE` or `BASIC_AUTH_PASS_CRED_TARGET`)
+- Authentication boundary `Basic (local bypass)`: `SORTARR_AUTH_METHOD=basic_local_bypass` plus `BASIC_AUTH_USER` + (`BASIC_AUTH_PASS_FILE` or `BASIC_AUTH_PASS_CRED_TARGET`) and direct/local-bypass configuration
 - Authentication boundary `External`: `SORTARR_AUTH_METHOD=external` plus `SORTARR_UPSTREAM_AUTH_HEADER`
 - Optional CSRF escape hatch: `SORTARR_CSRF_TRUSTED_ORIGINS` (exact origins only)
 
@@ -515,9 +536,9 @@ Classification labels: `core`, `advanced`, `legacy`, `internal/enforced`.
 
 | Variable/arg name | Allowed values | Default | Scope (Docker/EXE/local) | Effect | Security notes |
 |---|---|---|---|---|---|
-| `SORTARR_AUTH_METHOD` | `basic`, `external` | `basic` | Docker, EXE, local | Selects whether Sortarr handles login itself or trusts a verified upstream identity header | `external` is opt-in and should only be used behind a trusted reverse proxy |
+| `SORTARR_AUTH_METHOD` | `basic`, `basic_local_bypass`, `external` | `basic` | Docker, EXE, local | Selects whether Sortarr handles login itself, allows direct local Basic bypass, or trusts a verified upstream identity header | `basic_local_bypass` requires direct mode plus explicit local-bypass configuration; `external` is opt-in and should only be used behind a trusted reverse proxy |
 | `SORTARR_UPSTREAM_AUTH_HEADER` | HTTP header name | `X-Forwarded-User` | Docker, EXE, local | Header used for authenticated identity in `external` mode | Only trusted from the configured immediate proxy; direct spoofed headers are rejected |
-| `BASIC_AUTH_USER` | string | empty | Docker, EXE, local | Enables Sortarr-managed Basic Auth when `SORTARR_AUTH_METHOD=basic` and a password is configured | Use with TLS only |
+| `BASIC_AUTH_USER` | string | empty | Docker, EXE, local | Enables Sortarr-managed Basic Auth when `SORTARR_AUTH_METHOD=basic` or `basic_local_bypass` and a password is configured | Use with TLS only |
 | `BASIC_AUTH_PASS` | string/secret ref | empty | Docker, EXE, local | Basic auth password | Prefer `_FILE` / `_CRED_TARGET` / `wincred:` |
 | `SORTARR_SECRET_KEY` | string/secret ref compatibility input | empty | Docker, EXE, local | Session-secret migration or compatibility input | Plaintext is migration-only; prefer `_FILE` / `_CRED_TARGET` / `wincred:` |
 | `SORTARR_SECRET_KEY_FILE` | filesystem path | empty | Docker, EXE, local | Preferred file-based source for session key | Recommended for Docker/Unraid |
@@ -719,7 +740,7 @@ Security note: If proxy trust is enabled, make sure Sortarr is only reachable th
 
 - Refresh current tab data reloads the active table's data and updates the relevant persistent cache.
 - Refresh playback data reloads the configured history/playback provider data and rebuilds playback matching using cached provider data or starts a playback refresh when needed.
-- Provider Insights opens the active provider-aware insights drawer for Plex or Jellyfin, depending on configuration and `INSIGHTS_PROVIDER_PREFERENCE`.
+- Provider Insights opens the active provider-aware insights drawer for Plex, Jellyfin, or Emby, depending on configuration and `INSIGHTS_PROVIDER_PREFERENCE`.
 - Mismatch Center opens the comparison drawer when enough provider overlap exists to compare active media rows against configured history providers.
 - Clear caches & rebuild clears all cache files and starts a full rebuild, similar to a cold start. Recommended when inaccurate data is spotted.
 - Reset UI clears local UI settings and reloads using the cached data.
@@ -728,15 +749,15 @@ Security note: If proxy trust is enabled, make sure Sortarr is only reachable th
 
 ## Notes continued:
 
-- Setup requires at least one media path: Arr (`Sonarr` and/or `Radarr`), `Plex`, or `Jellyfin`.
+- Setup requires at least one media path: Arr (`Sonarr` and/or `Radarr`), `Plex`, `Jellyfin`, or `Emby`.
 - When Arr is configured, read-only Sonarr/Radarr API keys are recommended.
-- Playback/history overlays are optional; you can configure multiple history sources (`Tautulli`, `Jellystat`, `Streamystats`, and/or `Plex`) and choose a preferred history source in Setup.
-- Sonarr/Radarr are optional when Plex or Jellyfin is configured as the preferred media source.
-- Plex and Jellyfin can be configured alongside the history source for provider insights and playback enrichment.
+- Playback/history overlays are optional; you can configure multiple history sources (`Tautulli`, `Tracearr`, `Jellystat`, `Streamystats`, and/or `Plex`) and choose a preferred history source in Setup.
+- Sonarr/Radarr are optional when Plex, Jellyfin, or Emby is configured as the preferred media source.
+- Plex, Jellyfin, and Emby can be configured alongside the history source for provider insights and playback enrichment.
 - Provider option set model:
-  - Media sources can be `arr`, `plex`, `jellyfin`, or `auto`.
-  - History sources can be any combination of `tautulli`, `jellystat`, `streamystats`, and `plex`.
-  - Playback/enrichment providers can be `plex`, `jellyfin`, or both.
+  - Media sources can be `arr`, `plex`, `jellyfin`, `emby`, or `auto`.
+  - History sources can be any combination of `tautulli`, `tracearr`, `jellystat`, `streamystats`, and `plex`.
+  - Playback/enrichment providers can be any combination of `plex`, `jellyfin`, and `emby`.
   - Effective media source follows `MEDIA_SOURCE_PREFERENCE` (`arr`, `plex`, `jellyfin`, `auto`).
   - Effective history source follows `HISTORY_SOURCE_PREFERENCE` (`tautulli`, `jellystat`, `streamystats`, `plex`, `auto`).
   - Preferred provider insights follow `INSIGHTS_PROVIDER_PREFERENCE` (`auto`, `plex`, `jellyfin`).
@@ -1048,7 +1069,7 @@ The Mismatch Center is a dedicated tool for identifying and resolving discrepanc
 - **Diagnostic Reasons**: Displays specific reasons for a failure, such as missing IDs, title/year mismatches, unavailable provider data, or intentional skips.
 
 #### Filtering and Organization
-- **Provider Filter**: Isolate issues to a specific provider (for example Tautulli, Jellystat, Streamystats, or Plex when they are configured as comparison sources).
+- **Provider Filter**: Isolate issues to a specific provider (for example Tautulli, Tracearr, Jellystat, Streamystats, or Plex when they are configured as comparison sources).
 - **Status Filter**: View items based on their match state:
   - **Unmatched**: No match was found using the available IDs.
   - **Skipped**: The item was intentionally skipped due to configuration limits (e.g., Tautulli lookup limit).
@@ -1146,11 +1167,11 @@ Exports the current filtered view of the active tab (Shows or Movies) to a compr
 ![Main Movies View](https://raw.githubusercontent.com/Jaredharper1/Sortarr/main/docs/screenshots/main-movies.png)
 
 - **Scope**: Includes all currently visible columns.
-- **Playback Data**: Playback-specific columns are included only if a history provider (`Tautulli`, `Jellystat`, `Streamystats`, or `Plex`) is configured.
+- **Playback Data**: Playback-specific columns are included only if a history provider (`Tautulli`, `Tracearr`, `Jellystat`, `Streamystats`, or `Plex`) is configured.
 
 ### Media Metadata: Audio and Subtitles
 
-Sortarr extracts and normalizes advanced media metadata from the active media source. In Arr-backed views this comes from Sonarr and Radarr APIs; in direct-media views it comes from Plex or Jellyfin library metadata.
+Sortarr extracts and normalizes advanced media metadata from the active media source. In Arr-backed views this comes from Sonarr and Radarr APIs; in direct-media views it comes from Plex, Jellyfin, or Emby library metadata.
 
 #### Language Detection and Normalization
 - **Automatic Mapping**: 3-letter ISO codes (e.g., `eng`, `deu`) and 2-letter codes (e.g., `en`, `de`) are automatically mapped to full language names (e.g., "English", "German") for display and filtering.
@@ -1171,7 +1192,7 @@ One-click filters for common languages and codecs are available in the **Quick C
 
 ### Provider Insights Drawer
 
-The Provider Insights Drawer provides a high-level overview of the active insights provider's status and library health. It is opened via the **Provider Insights** button in the main toolbar. The active provider follows `INSIGHTS_PROVIDER_PREFERENCE` when both Plex and Jellyfin are configured; otherwise Sortarr falls back to the available provider.
+The Provider Insights Drawer provides a high-level overview of the active insights provider's status and library health. It is opened via the **Provider Insights** button in the main toolbar. The active provider follows `INSIGHTS_PROVIDER_PREFERENCE` when multiple supported providers are configured; otherwise Sortarr falls back to the available provider.
 
 ![Plex Insights](https://raw.githubusercontent.com/Jaredharper1/Sortarr/main/docs/screenshots/plex-insights.png)
 
@@ -1189,6 +1210,11 @@ The Provider Insights Drawer provides a high-level overview of the active insigh
 - **Sessions**: Jellyfin exposes current user sessions and playback positions when user-scoped auth is available.
 - **Libraries**: Jellyfin library chips scope the match-health view to shows, movies, playlists, or all libraries as available.
 - **Activities**: Jellyfin activity entries come from the server activity log rather than Plex-style hubs/butler tasks.
+
+#### Emby-specific views
+- **Sessions**: Emby exposes current user sessions and playback positions when the server and current credentials allow it.
+- **Libraries**: Emby library chips scope the match-health view to shows, movies, playlists, or all libraries as available.
+- **Activities**: Emby activity entries follow the server-backed provider activity model where available.
 
 ### Grab and Import History
 
@@ -1245,12 +1271,13 @@ Sortarr provides a read-only HTTP API that powers the frontend and can be used f
 
 ### Authentication
 
-Sortarr has two auth modes:
+Sortarr has three auth modes:
 
 - `basic`: Sortarr handles login itself. `/api/*` endpoints require **Basic Authentication** when `BASIC_AUTH_USER` and the matching password are configured.
+- `basic_local_bypass`: Sortarr still uses Basic Auth credentials, but explicitly allowed direct local peers can bypass the browser auth prompt. Forwarded headers are ignored for bypass decisions.
 - `external`: your trusted reverse proxy handles login and Sortarr trusts the configured upstream identity header (default `X-Forwarded-User`) from that proxy. Direct spoofed headers are rejected.
 
-If you use `basic`, include the `Authorization: Basic <credentials>` header in your requests.
+If you use `basic` or `basic_local_bypass`, include the `Authorization: Basic <credentials>` header in your requests unless you are intentionally calling from an allowed direct local peer.
 If you use `external`, send requests through the trusted proxy boundary rather than directly to the Sortarr port.
 
 ### CSRF Protection
@@ -1275,7 +1302,7 @@ For state-changing requests (POST, PUT, PATCH, DELETE), Sortarr enforces CSRF pr
 | `/api/sonarr/refresh`| POST | Triggers a metadata and library refresh for Sonarr. Can target a specific `seriesId`. |
 | `/api/radarr/refresh`| POST | Triggers a metadata and library refresh for Radarr. Can target a specific `movieId`. |
 | `/api/tautulli/refresh`| POST | Triggers a refresh for the active playback/history provider path used by the rebuild controls. |
-| `/api/playback/insights` | GET, POST | Returns provider-aware insights for Plex or Jellyfin; POST forces a live refresh. |
+| `/api/playback/insights` | GET, POST | Returns provider-aware insights for Plex, Jellyfin, or Emby; POST forces a live refresh. |
 | `/api/mismatches` | GET | Returns mismatch-center data for the active table and configured comparison providers. |
 | `/api/diagnostics/playback-match` | POST | Returns match diagnostics for a specific row/provider comparison. |
 | `/api/diagnostics/jellyfin` | GET | Returns Jellyfin provider diagnostics, cache status, library summaries, and session/activity details. |
@@ -1284,6 +1311,7 @@ For state-changing requests (POST, PUT, PATCH, DELETE), Sortarr enforces CSRF pr
 | `/api/sonarr/health` | GET | Returns health check alerts from all configured Sonarr instances. |
 | `/api/radarr/health` | GET | Returns health check alerts from all configured Radarr instances. |
 | `/api/history` | GET | Returns grab/import history for a specific item. Requires `app` (sonarr/radarr) and `seriesId`/`episodeId` or `movieId`. |
+| `/api/emby/asset/<item_id>/<image_type>` | GET | Streams Emby-backed poster or artwork assets for direct-media views. |
 | `/api/jellyfin/asset/<item_id>/<image_type>` | GET | Streams Jellyfin-backed poster or artwork assets for direct-media views. |
 | `/api/plex/asset/<item_id>/<image_type>` | GET | Streams Plex-backed poster or artwork assets for direct-media views. |
 | `/api/version` | GET | Returns the current Sortarr version. |
@@ -1324,6 +1352,7 @@ You can render synthetic datasets without connecting Sonarr/Radarr:
 Sortarr can display small poster previews streamed from the active provider path:
 
 - Arr-backed views: series posters appear inside the expanded series panel header, and movie posters appear as hover tooltips.
+- Emby direct-media views: series and movie posters are proxied through the Emby asset endpoint.
 - Jellyfin direct-media views: series and movie posters are proxied through the Jellyfin asset endpoint.
 - Plex direct-media views: series and movie posters are proxied through the Plex asset endpoint.
 
